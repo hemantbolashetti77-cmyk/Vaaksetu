@@ -16,6 +16,37 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
+## Artifacts
+
+### Vaaksetu (`artifacts/vaaksetu/`)
+Medical AI platform frontend — React + Vite, served at `/`.
+
+**Features:**
+- Home page with 4 scroll-animated sections (Hero, How It Works, Features, CTA)
+- Voice Session page with state machine (idle/recording/transcribing/thinking/responded/error)
+- Chat page with sidebar, message bubbles, and typing indicator
+- History page with filter (All/Week/Month) and session cards
+- Session Detail page with full transcript and audio waveform
+- Framer Motion page transitions and scroll animations
+- Warm earth-tone design system (coral, amber, warm gray)
+
+**Key Components:**
+- `src/components/ui/` — Button, Card, Badge, Spinner, SkeletonLoader, MicButton, AudioWaveform, ToastNotification
+- `src/components/chat/` — ChatBubble, ChatInput, TypingIndicator, MessageList
+- `src/components/layout/` — Navbar, Footer, PageWrapper
+- `src/pages/` — Home, VoiceSession, Chat, History, SessionDetail, NotFound
+- `src/hooks/` — useAudioRecorder, useScrollAnimation, useToast, useChat
+- `src/context/SessionContext.tsx` — session state management
+
+**Design Tokens:**
+- Primary CTA: `#D85A30` (coral-400)
+- Page bg: `#F1EFE8` (warm gray-50)
+- Dark surfaces: `#2C2C2A` (gray-900)
+- Font: Inter (Google Fonts)
+
+### API Server (`artifacts/api-server/`)
+Express 5 backend served at `/api`.
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages

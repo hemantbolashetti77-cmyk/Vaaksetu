@@ -1,0 +1,498 @@
+Build a complete React + Vite frontend for a medical AI platform called "Vaaksetu". This is a production-quality app with a unified design system, scroll animations, and rich micro-interactions. Follow every instruction below exactly.
+
+---
+
+## TECH STACK
+- React 18 + Vite
+- React Router v6 (client-side routing)
+- Tailwind CSS v3 (configured via tailwind.config.js)
+- Framer Motion (scroll animations, page transitions, micro-interactions)
+- Lucide React (icons only — no emoji in UI)
+- Axios (API calls)
+- React Hook Form (form handling)
+- Howler.js (audio playback)
+- Wavesurfer.js (waveform visualisation)
+- Install all via npm
+
+---
+
+## COLOR SYSTEM — STRICT, DO NOT DEVIATE
+
+Primary palette (warm earth tones — NOT blue, purple, or green):
+
+  coral-50:  #FFF5EE
+  coral-100: #FAECE7
+  coral-200: #F5C4B3
+  coral-400: #D85A30   ← primary CTA / accent
+  coral-600: #993C1D   ← hover states
+  coral-900: #4A1B0C
+
+  amber-50:  #FAEEDA
+  amber-100: #FAC775
+  amber-400: #BA7517   ← warning / secondary badge
+  amber-600: #854F0B
+
+  gray-50:   #F1EFE8   ← page background
+  gray-100:  #D3D1C7
+  gray-200:  #B4B2A9
+  gray-400:  #888780
+  gray-600:  #5F5E5A
+  gray-800:  #444441
+  gray-900:  #2C2C2A   ← dark text / dark surfaces
+
+  pink-50:   #FBEAF0   ← subtle tint surfaces
+  pink-400:  #D4537E
+  pink-600:  #993556
+
+Add all of these to tailwind.config.js under `theme.extend.colors`.
+
+Semantic map:
+- Page bg: gray-50 (#F1EFE8)
+- Primary text: gray-900
+- Secondary text: gray-600
+- Card surface: white (#FFFFFF)
+- Primary CTA: coral-400, hover coral-600
+- Active/recording state: coral-400 pulsing ring
+- Thinking/loading state: amber-400
+- Subtle accent backgrounds: coral-50 or pink-50
+- Dark navbar/footer: gray-900
+
+Typography:
+- Font: Inter (import from Google Fonts)
+- Headings: font-semibold, tracking-tight
+- Body: font-normal, leading-relaxed
+- No font below 12px in UI
+
+---
+
+## DESIGN PRINCIPLES
+
+1. WARMTH OVER STERILITY — this is a medical app but should feel human and calm, not clinical blue.
+2. NO AI AESTHETIC — avoid generic gradients, neon glows, or purple/blue/teal AI tropes.
+3. SCROLL STORYTELLING — every section entrance uses Framer Motion scroll-triggered animations.
+4. MICRO-INTERACTIONS — every button, card, and input has hover/tap/focus feedback.
+5. ACCESSIBILITY — all interactive elements have aria-labels, keyboard navigation, and focus rings using coral-400.
+
+---
+
+## PROJECT STRUCTURE
+
+src/
+  components/
+    layout/
+      Navbar.jsx
+      Footer.jsx
+      PageWrapper.jsx        ← wraps every page with scroll animation context
+    ui/
+      Button.jsx             ← reusable button with variants
+      Card.jsx               ← reusable card with hover lift
+      Badge.jsx
+      Spinner.jsx
+      SkeletonLoader.jsx
+      AudioWaveform.jsx      ← Wavesurfer.js wrapper
+      MicButton.jsx          ← animated record button
+      ToastNotification.jsx
+    chat/
+      ChatBubble.jsx
+      ChatInput.jsx
+      TypingIndicator.jsx
+      MessageList.jsx
+  pages/
+    Home.jsx
+    VoiceSession.jsx
+    Chat.jsx
+    History.jsx
+    SessionDetail.jsx
+    NotFound.jsx
+  hooks/
+    useAudioRecorder.js
+    useScrollAnimation.js
+    useToast.js
+    useChat.js
+  services/
+    api.js                   ← Axios instance + all API calls
+  context/
+    SessionContext.jsx
+  utils/
+    formatters.js
+    constants.js
+  App.jsx
+  main.jsx
+  index.css
+
+---
+
+## COMPONENT SPECIFICATIONS
+
+### Button.jsx
+Variants: primary, secondary, ghost, danger
+- primary: bg-coral-400 text-white hover:bg-coral-600 active:scale-95
+- secondary: border border-coral-400 text-coral-600 hover:bg-coral-50
+- ghost: text-gray-600 hover:text-gray-900 hover:bg-gray-100
+- All: rounded-xl px-5 py-2.5 font-medium transition-all duration-200 focus:ring-2 focus:ring-coral-400 focus:ring-offset-2
+- Framer Motion: whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}
+
+### Card.jsx
+- bg-white rounded-2xl border border-gray-100 p-6 shadow-sm
+- Framer Motion: whileHover={{ y: -3, boxShadow: "0 8px 30px rgba(216,90,48,0.10)" }}
+- transition: duration 0.2s ease
+
+### MicButton.jsx
+States: idle, recording, processing
+- idle: bg-coral-400 text-white rounded-full w-20 h-20 flex items-center justify-center shadow-lg
+- recording: same + animated ring using keyframe `ping` (scale 1→1.4, opacity 1→0) in coral-400 at 1.2s infinite
+- processing: amber-400 bg with rotating spinner overlay
+- Framer Motion: whileHover scale 1.05, whileTap scale 0.95
+- Has aria-label that updates with state: "Start recording", "Stop recording", "Processing audio"
+
+### ChatBubble.jsx
+- User bubble: bg-coral-50 border-l-4 border-coral-400 rounded-2xl rounded-tl-sm ml-auto max-w-[75%]
+- AI bubble: bg-white border border-gray-100 rounded-2xl rounded-bl-sm mr-auto max-w-[75%]
+- Framer Motion entrance: initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition staggered by 0.05s per message
+- AI bubble renders markdown: bold for medical terms, bullet lists for symptoms, blockquote for diagnosis summary
+
+### TypingIndicator.jsx
+- Three dots (w-2 h-2 rounded-full bg-amber-400) with Framer Motion stagger bounce animation
+- Shows when AI is thinking
+
+### AudioWaveform.jsx
+- Wavesurfer.js waveform inside a card
+- Waveform color: coral-400 (#D85A30)
+- Progress color: coral-600 (#993C1D)
+- Background: white, height: 80px
+- Shows playback controls: play/pause (coral-400 button), current time, duration
+
+### SkeletonLoader.jsx
+- Animated shimmer using CSS: background linear-gradient(90deg, #F1EFE8 25%, #D3D1C7 50%, #F1EFE8 75%)
+- background-size: 400% 100%, animate backgroundPosition left→right 1.5s infinite
+- Variants: text-line, card, avatar, bubble
+
+---
+
+## PAGE SPECIFICATIONS
+
+### Home.jsx (Dashboard)
+Layout: Full-page scroll with 4 sections. Each section uses Framer Motion `useInView` + `whileInView` for entrance.
+
+SECTION 1 — Hero
+- Full viewport height (min-h-screen)
+- Background: gray-50 with subtle dot-pattern SVG (gray-100 dots, 20px grid, opacity 0.5)
+- Left side: headline "Speak. Describe. Understand." in gray-900, 4xl/5xl, font-semibold
+- Sub-headline: "Your AI-powered medical companion — speak your symptoms, get clear insights." gray-600, text-lg
+- Two CTA buttons: primary "Start Voice Session" → /voice, secondary "Type Instead" → /chat
+- Right side: animated SVG illustration (stethoscope morphing into sound waves, coral-400 stroke, drawn with CSS stroke-dashoffset animation on mount)
+- Scroll indicator: animated chevron-down in coral-400, bounce animation
+
+SECTION 2 — How it works (3 steps)
+- bg-white, py-24
+- Headline: "How Vaaksetu works" centered, gray-900
+- 3 cards side by side (grid-cols-3 on desktop, stacked on mobile)
+- Card 1: Mic icon coral-400, "Speak or Type", description
+- Card 2: Brain/CPU icon amber-400, "AI Analyses", description  
+- Card 3: Volume2 icon pink-400, "Hear Your Results", description
+- Framer Motion: cards stagger in from bottom with 0.15s delay each (whileInView)
+
+SECTION 3 — Features
+- bg-gray-50, py-24
+- 2-col grid: left is text, right is a "live demo" mockup card
+- Features list with animated checkmark icons (coral-400)
+- Each feature line animates in with staggered slideInLeft on scroll
+
+SECTION 4 — CTA Banner
+- bg-gray-900, py-16
+- White headline + coral-400 "Start now for free" button
+- Subtle animated background: floating particles (5-6 small circles in coral-400 with 20% opacity, slow floating keyframe)
+
+### VoiceSession.jsx
+- Two-panel layout on desktop (stacked on mobile)
+
+LEFT PANEL — Recording
+- Session timer (00:00 format, coral-400 text, counts up while recording)
+- MicButton centered, large (w-24 h-24)
+- Live transcript text area below mic: gray-50 bg, rounded-xl, auto-scrolls, shows real-time transcription result from backend
+- When recording: show AudioWaveform component
+- "Submit for Analysis" Button (primary, coral-400) — appears after transcript is non-empty
+
+RIGHT PANEL — Response
+- Shows TypingIndicator while waiting for LLM response
+- Shows AI ChatBubble when response arrives
+- Shows AudioWaveform below the response for TTS playback
+- Export button (ghost, with Download icon) to download session as .txt
+
+State machine (implement as useReducer):
+  idle → recording → transcribing → thinking → responded → error
+
+Each state changes the UI:
+- idle: show "Press mic to begin" in gray-400
+- recording: pulsing mic, live waveform, timer running
+- transcribing: mic disabled, amber spinner, "Converting speech..."
+- thinking: TypingIndicator, "Analysing your symptoms..."
+- responded: response panel fills in, export button appears
+- error: red border card with error message + retry button
+
+Audio recording hook (useAudioRecorder.js):
+- Uses MediaRecorder API
+- Captures audio/webm
+- On stop: sends Blob to POST /api/asr as FormData
+- Returns { transcript, isRecording, startRecording, stopRecording, error }
+
+### Chat.jsx
+- Sidebar (hidden on mobile, slide-in drawer on mobile) with conversation history list
+- Main area: MessageList + ChatInput pinned to bottom
+
+MessageList:
+- Scrollable, auto-scrolls to bottom on new message
+- Renders ChatBubble components
+- Staggered entrance for initial load
+
+ChatInput:
+- Fixed to bottom of chat panel
+- Textarea (auto-resize, max 4 lines) with Send button (coral-400, icon only on mobile)
+- Mic icon button on left of input for quick voice input
+- Character counter appears at 200+ chars
+- Enter to send, Shift+Enter for newline
+- Framer Motion: input panel slides up from bottom on mount
+
+### History.jsx
+- Page title: "Your Sessions" with session count badge
+- Filter bar: All / This week / This month (pill buttons, coral-400 active state)
+- Session cards in a grid (2-col desktop, 1-col mobile)
+  - Each card: date, duration, short symptom preview, "View" and "Download" buttons
+  - Framer Motion: cards stagger in from bottom on scroll with whileInView
+  - Hover: lift effect (Card.jsx)
+- Empty state: illustrated placeholder (SVG of empty folder, coral-400 tones) with CTA to start a session
+
+### SessionDetail.jsx
+- Full transcript rendered with formatting
+- TTS playback for the AI response (AudioWaveform)
+- Export button: downloads full session JSON + formatted .txt
+- Back button with slide-left page transition
+
+---
+
+## SCROLL ANIMATION SYSTEM
+
+Create useScrollAnimation.js hook:
+```js
+import { useInView } from 'framer-motion'
+import { useRef } from 'react'
+
+export function useScrollAnimation(options = {}) {
+  const ref = useRef(null)
+  const isInView = useInView(ref, { once: true, margin: "-80px", ...options })
+  return { ref, isInView }
+}
+```
+
+Create reusable animation variants in utils/constants.js:
+```js
+export const fadeUpVariants = {
+  hidden: { opacity: 0, y: 30 },
+  visible: (i = 0) => ({
+    opacity: 1, y: 0,
+    transition: { delay: i * 0.1, duration: 0.5, ease: [0.22, 1, 0.36, 1] }
+  })
+}
+
+export const fadeInVariants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { duration: 0.4 } }
+}
+
+export const slideLeftVariants = {
+  hidden: { opacity: 0, x: -20 },
+  visible: (i = 0) => ({
+    opacity: 1, x: 0,
+    transition: { delay: i * 0.08, duration: 0.45, ease: "easeOut" }
+  })
+}
+```
+
+Wrap every section's children with:
+```jsx
+<motion.div
+  ref={ref}
+  variants={fadeUpVariants}
+  initial="hidden"
+  animate={isInView ? "visible" : "hidden"}
+  custom={index}
+>
+```
+
+---
+
+## PAGE TRANSITIONS (App.jsx)
+
+Use `AnimatePresence` + `motion.div` wrapper on all routes:
+```jsx
+<AnimatePresence mode="wait">
+  <motion.div
+    key={location.pathname}
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -8 }}
+    transition={{ duration: 0.25, ease: "easeInOut" }}
+  >
+    <Routes>...</Routes>
+  </motion.div>
+</AnimatePresence>
+```
+
+---
+
+## NAVBAR (Navbar.jsx)
+
+- Fixed top, bg-white/90 backdrop-blur-sm border-b border-gray-100
+- Left: Logo — stylised "V" monogram in coral-400 + "Vaaksetu" in gray-900 font-semibold
+- Right: Nav links (Dashboard, Voice, Chat, History) + "New Session" coral primary button
+- Mobile: hamburger → full-screen slide-down menu (Framer Motion height animate)
+- Active link: coral-400 underline with slide-in indicator (motion.span layoutId="nav-indicator")
+- Scroll behaviour: slight shadow appears after 20px scroll (useScrollPosition hook)
+
+---
+
+## API SERVICE (services/api.js)
+
+```js
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
+  timeout: 30000,
+})
+
+api.interceptors.request.use(config => {
+  const token = localStorage.getItem('vaaksetu_token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+export const transcribeAudio = (audioBlob) => {
+  const form = new FormData()
+  form.append('audio', audioBlob, 'recording.webm')
+  return api.post('/api/asr', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+}
+
+export const sendMessage = (message, sessionId) =>
+  api.post('/api/chat', { message, session_id: sessionId })
+
+export const getSessions = () => api.get('/api/sessions')
+export const getSession = (id) => api.get(`/api/sessions/${id}`)
+export const deleteSession = (id) => api.delete(`/api/sessions/${id}`)
+```
+
+---
+
+## RESPONSIVE BREAKPOINTS
+
+- Mobile: default (stacked single-column)
+- Tablet (md: 768px): 2-col grids, sidebar appears
+- Desktop (lg: 1024px): full 3-col grids, two-panel voice session
+
+VoiceSession panels:
+- Mobile: stacked (recording on top, response below)
+- Desktop: side-by-side 50/50 split
+
+---
+
+## LOADING & ERROR STATES
+
+Every data-fetching component must show:
+1. Loading: SkeletonLoader with appropriate variant
+2. Error: Card with coral-600 border-l-4, error message, retry button
+3. Empty: illustrated empty state with CTA
+
+---
+
+## ACCESSIBILITY
+
+- All images: descriptive alt text
+- All icon-only buttons: aria-label
+- MicButton: aria-pressed reflects recording state
+- Color contrast: all text meets WCAG AA (gray-900 on white = 16.75:1, coral-400 on white = 3.1:1 — use only for large text/icons, not body text)
+- Focus rings: focus-visible:ring-2 focus-visible:ring-coral-400 on all interactive elements
+- Keyboard: Tab order logical, Escape closes modals/drawers
+
+---
+
+## TAILWIND CONFIG (tailwind.config.js)
+
+```js
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx}'],
+  theme: {
+    extend: {
+      colors: {
+        coral: {
+          50: '#FFF5EE', 100: '#FAECE7', 200: '#F5C4B3',
+          400: '#D85A30', 600: '#993C1D', 900: '#4A1B0C'
+        },
+        amber: {
+          50: '#FAEEDA', 100: '#FAC775', 400: '#BA7517', 600: '#854F0B'
+        },
+        gray: {
+          50: '#F1EFE8', 100: '#D3D1C7', 200: '#B4B2A9',
+          400: '#888780', 600: '#5F5E5A', 800: '#444441', 900: '#2C2C2A'
+        },
+        pink: { 50: '#FBEAF0', 400: '#D4537E', 600: '#993556' }
+      },
+      fontFamily: { sans: ['Inter', 'sans-serif'] },
+      borderRadius: { xl: '12px', '2xl': '16px', '3xl': '24px' },
+      animation: {
+        'ping-slow': 'ping 1.2s cubic-bezier(0,0,0.2,1) infinite',
+        shimmer: 'shimmer 1.5s infinite',
+      },
+      keyframes: {
+        shimmer: {
+          '0%': { backgroundPosition: '-400% 0' },
+          '100%': { backgroundPosition: '400% 0' },
+        }
+      }
+    }
+  },
+  plugins: []
+}
+```
+
+---
+
+## VITE CONFIG (vite.config.js)
+
+```js
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import path from 'path'
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+  server: { proxy: { '/api': 'http://localhost:5000' } }
+})
+```
+
+---
+
+## ENVIRONMENT
+
+Create .env.example:
+VITE_API_BASE_URL=http://localhost:5000
+
+---
+
+## FINAL CHECKLIST BEFORE DONE
+
+- [ ] All 6 pages render without errors
+- [ ] Scroll animations fire once per element on scroll-into-view
+- [ ] MicButton cycles through all 4 states visually
+- [ ] ChatBubbles stagger in with Framer Motion
+- [ ] Page transitions are smooth (no flash)
+- [ ] Navbar active link indicator animates between links
+- [ ] Mobile hamburger menu works
+- [ ] All buttons have hover + active micro-interactions
+- [ ] SkeletonLoader shows during API loading states
+- [ ] Audio waveform renders in VoiceSession and SessionDetail
+- [ ] Export/download works for session .txt
+- [ ] No blue, purple, or teal anywhere in the UI
+- [ ] Focus rings visible on keyboard navigation
+
+Build this completely. Generate all files. Do not leave any placeholder "TODO" comments — implement every component fully.
