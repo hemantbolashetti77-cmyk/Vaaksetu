@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mic, MessageSquare, ChevronDown, CheckCircle, Volume2, Brain, Activity } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { useScrollAnimation } from '@/hooks/useScrollAnimation';
 import { fadeUpVariants, slideLeftVariants } from '@/utils/constants';
 
@@ -54,6 +54,11 @@ function HeroSection() {
               <Button variant="secondary" size="lg">
                 <MessageSquare size={18} />
                 Type Instead
+              </Button>
+            </Link>
+            <Link to="/login">
+              <Button variant="ghost" size="lg">
+                Admin Login
               </Button>
             </Link>
           </div>

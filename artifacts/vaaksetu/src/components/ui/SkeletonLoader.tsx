@@ -8,10 +8,11 @@ interface SkeletonLoaderProps {
   className?: string;
 }
 
-function SkeletonBase({ className = '' }: { className?: string }) {
+function SkeletonBase({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <div
       className={`animate-shimmer rounded-lg ${className}`}
+      style={style}
       aria-hidden="true"
     />
   );

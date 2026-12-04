@@ -6,8 +6,10 @@ import { VoiceSession } from '@/pages/VoiceSession';
 import { Chat } from '@/pages/Chat';
 import { History } from '@/pages/History';
 import { SessionDetail } from '@/pages/SessionDetail';
+import { Login } from '@/pages/Login';
 import { NotFound } from '@/pages/NotFound';
 import { SessionProvider } from '@/context/SessionContext';
+import { AuthProvider } from '@/context/AuthContext';
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -19,6 +21,7 @@ function AnimatedRoutes() {
         <Route path="/chat" element={<Chat />} />
         <Route path="/history" element={<History />} />
         <Route path="/history/:id" element={<SessionDetail />} />
+        <Route path="/login" element={<Login />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AnimatePresence>
@@ -28,11 +31,13 @@ function AnimatedRoutes() {
 function App() {
   const base = import.meta.env.BASE_URL?.replace(/\/$/, '') || '';
   return (
-    <SessionProvider>
-      <BrowserRouter basename={base}>
-        <AnimatedRoutes />
-      </BrowserRouter>
-    </SessionProvider>
+    <AuthProvider>
+      <SessionProvider>
+        <BrowserRouter basename={base}>
+          <AnimatedRoutes />
+        </BrowserRouter>
+      </SessionProvider>
+    </AuthProvider>
   );
 }
 

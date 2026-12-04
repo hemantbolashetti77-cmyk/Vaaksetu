@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import { Menu, X, Plus, ShieldCheck, LogIn, LogOut } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
 
 const navLinks = [
   { label: 'Dashboard', to: '/' },
   { label: 'Voice', to: '/voice' },
   { label: 'Chat', to: '/chat' },
-  { label: 'History', to: '/history' },
+  { label: 'Patient Records', to: '/history' },
 ];
 
 export function Navbar() {
   const location = useLocation();
+  const { admin, logout } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -62,7 +64,36 @@ export function Navbar() {
             })}
           </div>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2.5">
+            {admin ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/login"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF5EE] border border-[#F5C4B3] text-xs font-medium text-[#2C2C2A] hover:border-[#D85A30] transition-colors"
+                  title={`${admin.fullName} (${admin.adminId}) — ${admin.location}`}
+                >
+                  <ShieldCheck size={14} className="text-[#D85A30]" />
+                  <span>{admin.fullName}</span>
+                  <span className="text-[#D85A30] font-mono hidden lg:inline">· {admin.adminId}</span>
+                </Link>
+                <button
+                  onClick={logout}
+                  aria-label="Sign out admin"
+                  title="Sign out"
+                  className="p-2 rounded-lg text-[#5F5E5A] hover:text-[#993C1D] hover:bg-[#FAECE7] transition-colors"
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
+            ) : (
+              <Link to="/login">
+                <Button variant="secondary" size="sm">
+                  <LogIn size={15} />
+                  Admin Login
+                </Button>
+              </Link>
+            )}
+
             <Link to="/voice">
               <Button variant="primary" size="sm">
                 <Plus size={16} />
@@ -107,13 +138,25 @@ export function Navbar() {
                   </Link>
                 );
               })}
-              <div className="pt-2">
-                <Link to="/voice" className="block">
+              <Link
+                to="/login"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-[#5F5E5A] hover:bg-[#F1EFE8] hover:text-[#2C2C2A]"
+              >
+                <ShieldCheck size={16} className="text-[#D85A30]" />
+                {admin ? `${admin.fullName} (${admin.adminId})` : 'Admin Login'}
+              </Link>
+              <div className="pt-2 flex gap-2">
+                <Link to="/voice" className="flex-1">
                   <Button variant="primary" className="w-full justify-center">
                     <Plus size={16} />
                     New Session
                   </Button>
                 </Link>
+                {admin && (
+                  <Button variant="ghost" onClick={logout}>
+                    <LogOut size={16} />
+                  </Button>
+                )}
               </div>
             </div>
           </motion.div>

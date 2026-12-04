@@ -1,15 +1,19 @@
-import React, { useReducer, useEffect, useRef } from 'react';
+import React, { useReducer, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Download, RotateCcw, AlertCircle } from 'lucide-react';
+import { Download, RotateCcw, AlertCircle, Volume2, Square, User, Languages, CheckCircle2 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { MicButton } from '@/components/ui/MicButton';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { AudioWaveform } from '@/components/ui/AudioWaveform';
 import { TypingIndicator } from '@/components/chat/TypingIndicator';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { formatDuration } from '@/utils/formatters';
 import { useSession } from '@/context/SessionContext';
+import { useAuth } from '@/context/AuthContext';
+import { analyzeSymptoms, type UrgencyLevel } from '@/utils/symptomAnalyzer';
+import { SUPPORTED_LANGUAGES, speakText, stopSpeaking } from '@/utils/speech';
 
 type SessionState = 'idle' | 'recording' | 'transcribing' | 'thinking' | 'responded' | 'error';
 
@@ -17,6 +21,8 @@ interface State {
   status: SessionState;
   transcript: string;
   response: string;
+  urgency: UrgencyLevel;
+  conditionLabel: string;
   errorMsg: string;
   elapsed: number;
 }
@@ -26,7 +32,7 @@ type Action =
   | { type: 'STOP_RECORDING' }
   | { type: 'SET_TRANSCRIPT'; transcript: string }
   | { type: 'START_THINKING' }
-  | { type: 'SET_RESPONSE'; response: string }
+  | { type: 'SET_RESPONSE'; response: string; urgency: UrgencyLevel; conditionLabel: string }
   | { type: 'SET_ERROR'; msg: string }
   | { type: 'TICK' }
   | { type: 'RESET' };
@@ -35,6 +41,8 @@ const initialState: State = {
   status: 'idle',
   transcript: '',
   response: '',
+  urgency: 'low',
+  conditionLabel: '',
   errorMsg: '',
   elapsed: 0,
 };
@@ -43,9 +51,16 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'START_RECORDING': return { ...initialState, status: 'recording' };
     case 'STOP_RECORDING': return { ...state, status: 'transcribing' };
-    case 'SET_TRANSCRIPT': return { ...state, status: 'thinking', transcript: action.transcript };
+    case 'SET_TRANSCRIPT': return { ...state, status: 'idle', transcript: action.transcript };
     case 'START_THINKING': return { ...state, status: 'thinking' };
-    case 'SET_RESPONSE': return { ...state, status: 'responded', response: action.response };
+    case 'SET_RESPONSE':
+      return {
+        ...state,
+        status: 'responded',
+        response: action.response,
+        urgency: action.urgency,
+        conditionLabel: action.conditionLabel,
+      };
     case 'SET_ERROR': return { ...state, status: 'error', errorMsg: action.msg };
     case 'TICK': return { ...state, elapsed: state.elapsed + 1 };
     case 'RESET': return initialState;
@@ -53,72 +68,152 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-const aiResponses = [
-  "Based on what you've described, your symptoms suggest **tension-type headaches**, which are among the most common headache disorders.\n\nCommon contributing factors include:\n- Prolonged screen time or poor posture\n- Dehydration or caffeine withdrawal\n- Stress or sleep deprivation\n\n> **Important**: If your headache is sudden and severe (\"thunderclap\"), worsens rapidly, or is accompanied by fever, vision changes, or stiff neck — please seek immediate medical attention.",
-  "Your symptoms are consistent with **acid reflux (GERD)**. This condition occurs when stomach acid flows back into the esophagus.\n\nManagement strategies:\n- Avoid trigger foods (spicy, fatty, citrusy)\n- Eat smaller, more frequent meals\n- Avoid lying down within 3 hours of eating\n\n> **Consult a physician** if symptoms persist more than 2 weeks or you notice difficulty swallowing.",
-  "The swelling and pain you describe in your knee following physical activity may indicate a **mild sprain or contusion**.\n\nRecommended immediate care:\n- Rest and elevate the leg\n- Apply ice for 20 minutes every 2-3 hours\n- Compression bandage if available\n\n> If pain is severe, you cannot bear weight, or swelling significantly worsens within 24 hours — please consult a physician.",
-];
-
 export function VoiceSession() {
-  const [state, dispatch] = useReducer(reducer, initialState);
-  const { isRecording, startRecording, stopRecording, simulateTranscript, error: recError } = useAudioRecorder();
+  const { admin } = useAuth();
   const { addSession } = useSession();
+
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const {
+    isRecording,
+    liveText,
+    language,
+    setLanguage,
+    speechSupported,
+    error: recError,
+    startRecording,
+    stopRecording,
+    resetTranscript,
+  } = useAudioRecorder(admin?.preferredLanguage || 'en-IN');
+
+  const [patientName, setPatientName] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientGender, setPatientGender] = useState<'Female' | 'Male' | 'Other'>('Female');
+  const [village, setVillage] = useState(admin?.location || '');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (admin?.location && !village) setVillage(admin.location);
+  }, [admin, village]);
+
+  useEffect(() => {
     if (state.status === 'recording') {
       timerRef.current = setInterval(() => dispatch({ type: 'TICK' }), 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
     }
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, [state.status]);
+
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
 
   useEffect(() => {
     if (transcriptRef.current) {
       transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
     }
-  }, [state.transcript]);
+  }, [liveText, state.transcript]);
+
+  const runAnalysis = async (textToAnalyze: string, durationSec: number) => {
+    const clean = textToAnalyze.trim();
+    if (!clean) {
+      dispatch({
+        type: 'SET_ERROR',
+        msg: 'No speech was detected. Please speak clearly near your microphone or type the symptoms directly.',
+      });
+      return;
+    }
+
+    dispatch({ type: 'START_THINKING' });
+    await new Promise((res) => setTimeout(res, 650));
+
+    const triage = analyzeSymptoms(clean, language);
+    dispatch({
+      type: 'SET_RESPONSE',
+      response: triage.response,
+      urgency: triage.urgency,
+      conditionLabel: triage.conditionLabel,
+    });
+
+    addSession({
+      id: Date.now().toString(),
+      date: new Date().toISOString(),
+      duration: durationSec,
+      transcript: clean,
+      response: triage.response,
+      symptoms: triage.symptoms,
+      patientName: patientName.trim() || 'Walk-in Patient',
+      patientAge: patientAge.trim() || undefined,
+      patientGender,
+      village: village.trim() || admin?.location || undefined,
+      urgency: triage.urgency,
+      language,
+      source: 'voice',
+      adminId: admin?.adminId,
+      adminName: admin?.fullName,
+    });
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 3500);
+  };
 
   const handleMicClick = async () => {
-    if (state.status === 'idle') {
-      dispatch({ type: 'START_RECORDING' });
-      await startRecording();
+    stopSpeaking();
+    setIsSpeaking(false);
+
+    if (state.status === 'idle' || state.status === 'responded') {
+      resetTranscript();
+      const started = await startRecording(language);
+      if (started) {
+        dispatch({ type: 'START_RECORDING' });
+      } else {
+        dispatch({ type: 'SET_ERROR', msg: 'Could not access your microphone. Please check browser permissions.' });
+      }
     } else if (state.status === 'recording') {
       dispatch({ type: 'STOP_RECORDING' });
-      const blob = await stopRecording();
-      if (!blob) { dispatch({ type: 'SET_ERROR', msg: 'Recording failed. Please try again.' }); return; }
-      try {
-        const transcript = await simulateTranscript(blob);
-        dispatch({ type: 'SET_TRANSCRIPT', transcript });
-        await new Promise(res => setTimeout(res, 1800));
-        const response = aiResponses[Math.floor(Math.random() * aiResponses.length)];
-        dispatch({ type: 'SET_RESPONSE', response });
-        addSession({
-          id: Date.now().toString(),
-          date: new Date().toISOString(),
-          duration: state.elapsed,
-          transcript,
-          response,
-          symptoms: transcript.slice(0, 60),
+      const { text } = await stopRecording();
+      const finalSpeech = text || liveText;
+      dispatch({ type: 'SET_TRANSCRIPT', transcript: finalSpeech });
+      if (finalSpeech.trim()) {
+        await runAnalysis(finalSpeech, state.elapsed);
+      } else {
+        dispatch({
+          type: 'SET_ERROR',
+          msg: recError || 'No words were captured from the microphone. Try speaking clearly or type symptoms manually below.',
         });
-      } catch {
-        dispatch({ type: 'SET_ERROR', msg: 'Could not process your recording. Please try again.' });
       }
     }
   };
 
   const handleManualSubmit = async () => {
     if (!state.transcript.trim()) return;
-    dispatch({ type: 'START_THINKING' });
-    await new Promise(res => setTimeout(res, 1800));
-    const response = aiResponses[Math.floor(Math.random() * aiResponses.length)];
-    dispatch({ type: 'SET_RESPONSE', response });
+    await runAnalysis(state.transcript, state.elapsed);
+  };
+
+  const handleReset = () => {
+    stopSpeaking();
+    setIsSpeaking(false);
+    resetTranscript();
+    dispatch({ type: 'RESET' });
+  };
+
+  const handleToggleSpeak = () => {
+    if (isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    const ok = speakText(state.response, language, () => setIsSpeaking(false));
+    if (ok) setIsSpeaking(true);
   };
 
   const handleExport = () => {
-    const content = `Vaaksetu Session — ${new Date().toLocaleString()}\n\nYour Symptoms:\n${state.transcript}\n\nAI Response:\n${state.response.replace(/\*\*(.*?)\*\*/g, '$1').replace(/- /g, '• ')}`;
+    const content = `Vaaksetu Consultation Report — ${new Date().toLocaleString()}\nPatient: ${patientName || 'Walk-in Patient'}${patientAge ? ` (${patientAge} yrs, ${patientGender})` : ''}\nLocation: ${village || 'N/A'}\nAdmin: ${admin ? `${admin.fullName} (${admin.adminId})` : 'Guest'}\nUrgency: ${state.urgency.toUpperCase()}\n\nSymptoms Transcript:\n${state.transcript}\n\nAI Guidance:\n${state.response.replace(/\*\*(.*?)\*\*/g, '$1').replace(/- /g, '• ')}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -128,144 +223,226 @@ export function VoiceSession() {
     URL.revokeObjectURL(url);
   };
 
-  const micState = state.status === 'recording' ? 'recording' : state.status === 'transcribing' ? 'processing' : 'idle';
+  const micState = isRecording ? 'recording' : state.status === 'transcribing' ? 'processing' : 'idle';
+  const displayedTranscript = isRecording ? liveText : state.transcript;
 
-  const renderLines = (text: string) => text.split('\n').map((line, i) => {
-    if (line.startsWith('- ')) return <li key={i} className="ml-4 list-disc text-sm">{line.slice(2)}</li>;
-    if (line.startsWith('> ')) return (
-      <blockquote key={i} className="border-l-4 border-[#D85A30] pl-3 italic text-[#5F5E5A] my-2 text-sm">
-        {line.slice(2)}
-      </blockquote>
-    );
-    const bold = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    return <p key={i} className="text-sm mb-1" dangerouslySetInnerHTML={{ __html: bold }} />;
-  });
+  const urgencyBadgeVariant =
+    state.urgency === 'emergency' || state.urgency === 'high' ? 'coral' : state.urgency === 'moderate' ? 'amber' : 'gray';
+
+  const renderLines = (text: string) =>
+    text.split('\n').map((line, i) => {
+      if (line.startsWith('- ')) return <li key={i} className="ml-4 list-disc text-sm">{line.slice(2)}</li>;
+      if (line.startsWith('> '))
+        return (
+          <blockquote key={i} className="border-l-4 border-[#D85A30] pl-3 italic text-[#5F5E5A] my-2 text-sm">
+            {line.slice(2)}
+          </blockquote>
+        );
+      const bold = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      return <p key={i} className="text-sm mb-1" dangerouslySetInnerHTML={{ __html: bold }} />;
+    });
 
   return (
     <PageWrapper>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold text-[#2C2C2A]">Voice Session</h1>
-          <p className="text-sm text-[#5F5E5A] mt-1">Press the microphone to begin describing your symptoms.</p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="text-2xl font-semibold text-[#2C2C2A]">Voice Consultation</h1>
+            <p className="text-sm text-[#5F5E5A] mt-1">
+              Speak naturally in English or Hindi — your speech is transcribed live word-for-word.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 bg-white border border-[#D3D1C7] rounded-xl px-3 py-2">
+            <Languages size={16} className="text-[#D85A30]" />
+            <label htmlFor="voice-lang" className="text-xs font-medium text-[#5F5E5A]">Speech Language:</label>
+            <select
+              id="voice-lang"
+              value={language}
+              disabled={isRecording}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="text-sm font-medium text-[#2C2C2A] bg-transparent focus:outline-none disabled:opacity-60"
+            >
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>{l.label}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
+        {/* Quick Patient Intake Bar */}
+        <Card className="mb-6 !p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#5F5E5A] mb-3">
+            <User size={14} className="text-[#D85A30]" />
+            Patient Details (saved to Patient Records)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input
+              type="text"
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
+              placeholder="Patient Name (e.g. Sunita)"
+              className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2 text-sm text-[#2C2C2A] focus:outline-none focus:border-[#D85A30]"
+            />
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={0}
+                max={120}
+                value={patientAge}
+                onChange={(e) => setPatientAge(e.target.value)}
+                placeholder="Age"
+                className="w-24 rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2 text-sm text-[#2C2C2A] focus:outline-none focus:border-[#D85A30]"
+              />
+              <select
+                value={patientGender}
+                onChange={(e) => setPatientGender(e.target.value as 'Female' | 'Male' | 'Other')}
+                className="flex-1 rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2 text-sm text-[#2C2C2A] focus:outline-none focus:border-[#D85A30]"
+              >
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <input
+              type="text"
+              value={village}
+              onChange={(e) => setVillage(e.target.value)}
+              placeholder="Village / Ward"
+              className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2 text-sm text-[#2C2C2A] focus:outline-none focus:border-[#D85A30]"
+            />
+            <div className="flex items-center text-xs text-[#5F5E5A] bg-[#F1EFE8] rounded-xl px-3 py-2">
+              Admin: <strong className="ml-1 text-[#2C2C2A]">{admin ? `${admin.fullName} (${admin.adminId})` : 'Guest Mode'}</strong>
+            </div>
+          </div>
+        </Card>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="flex flex-col items-center min-h-[420px]">
-            <div className="text-center mb-6 w-full">
-              <p className={`text-3xl font-mono font-semibold ${state.status === 'recording' ? 'text-[#D85A30]' : 'text-[#888780]'}`}>
+          <Card className="flex flex-col items-center min-h-[430px]">
+            <div className="text-center mb-5 w-full">
+              <p className={`text-3xl font-mono font-semibold ${isRecording ? 'text-[#D85A30]' : 'text-[#888780]'}`}>
                 {formatDuration(state.elapsed)}
               </p>
               <p className="text-xs text-[#888780] mt-1">
-                {state.status === 'idle' && 'Press mic to begin'}
-                {state.status === 'recording' && 'Recording...'}
-                {state.status === 'transcribing' && 'Converting speech...'}
-                {state.status === 'thinking' && 'Analysing your symptoms...'}
-                {state.status === 'responded' && 'Analysis complete'}
-                {state.status === 'error' && 'Something went wrong'}
+                {state.status === 'idle' && (speechSupported ? 'Press mic and speak clearly' : 'Live mic unavailable — type symptoms below')}
+                {isRecording && 'Listening live... Press mic again to stop & analyse'}
+                {state.status === 'transcribing' && 'Finalizing transcript...'}
+                {state.status === 'thinking' && 'Analysing symptoms...'}
+                {state.status === 'responded' && 'Consultation saved to Patient Records'}
+                {state.status === 'error' && 'Could not capture audio'}
               </p>
             </div>
 
-            <MicButton
-              state={micState}
-              onClick={handleMicClick}
-              className="mb-6"
-            />
+            <MicButton state={micState} onClick={handleMicClick} className="mb-5" />
 
-            {state.status === 'recording' && (
+            {isRecording && (
               <div className="w-full mb-4">
                 <AudioWaveform />
               </div>
             )}
 
-            {(state.transcript || state.status === 'transcribing') && (
-              <div
-                ref={transcriptRef}
-                className="w-full flex-1 bg-[#F1EFE8] rounded-xl p-4 text-sm text-[#2C2C2A] max-h-48 overflow-y-auto leading-relaxed mb-4"
-              >
-                {state.status === 'transcribing' ? (
-                  <p className="text-[#888780] animate-pulse">Transcribing audio...</p>
-                ) : (
-                  state.transcript
-                )}
-              </div>
-            )}
+            <div ref={transcriptRef} className="w-full flex-1 flex flex-col mb-3">
+              <label className="text-xs font-medium text-[#5F5E5A] mb-1.5">
+                {isRecording ? 'Live Spoken Transcript:' : 'Spoken / Editable Symptoms:'}
+              </label>
+              <textarea
+                value={displayedTranscript}
+                readOnly={isRecording}
+                onChange={(e) => dispatch({ type: 'SET_TRANSCRIPT', transcript: e.target.value })}
+                placeholder={
+                  isRecording
+                    ? 'Listening... start speaking now...'
+                    : 'Your spoken words will appear here automatically. You can also type or edit symptoms before submitting.'
+                }
+                rows={4}
+                className="w-full flex-1 rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] p-3.5 text-sm text-[#2C2C2A] leading-relaxed focus:outline-none focus:border-[#D85A30]"
+              />
+            </div>
 
-            {state.status === 'idle' && !state.transcript && (
-              <p className="text-sm text-[#888780] text-center">Press mic to start recording your symptoms</p>
+            {recError && state.status !== 'error' && (
+              <p className="text-xs text-[#BA7517] w-full mb-2">{recError}</p>
             )}
 
             {state.status === 'error' && (
-              <div className="w-full">
-                <div className="border-l-4 border-[#993C1D] bg-[#FAECE7] rounded-xl p-4 flex items-start gap-3">
+              <div className="w-full mb-3">
+                <div className="border-l-4 border-[#993C1D] bg-[#FAECE7] rounded-xl p-3 flex items-start gap-2.5">
                   <AlertCircle size={18} className="text-[#993C1D] flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm text-[#993C1D] font-medium">Error</p>
-                    <p className="text-sm text-[#5F5E5A] mt-1">{state.errorMsg || recError}</p>
-                  </div>
+                  <p className="text-sm text-[#993C1D]">{state.errorMsg || recError}</p>
                 </div>
-                <Button variant="secondary" className="mt-3 w-full" onClick={() => dispatch({ type: 'RESET' })}>
-                  <RotateCcw size={16} />
-                  Try again
+              </div>
+            )}
+
+            <div className="flex gap-3 mt-auto pt-2 w-full">
+              {!isRecording && state.transcript.trim() && (
+                <Button variant="primary" className="flex-1 justify-center" onClick={handleManualSubmit}>
+                  Analyse Symptoms
                 </Button>
-              </div>
-            )}
-
-            {state.status !== 'error' && (
-              <div className="flex gap-3 mt-auto pt-4 w-full">
-                {state.transcript && state.status === 'idle' && (
-                  <Button variant="primary" className="flex-1" onClick={handleManualSubmit}>
-                    Submit for Analysis
-                  </Button>
-                )}
-                {state.status !== 'idle' && (
-                  <Button variant="ghost" size="sm" onClick={() => dispatch({ type: 'RESET' })}>
-                    <RotateCcw size={14} />
-                    Reset
-                  </Button>
-                )}
-              </div>
-            )}
-          </Card>
-
-          <Card className="flex flex-col min-h-[420px]">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-[#2C2C2A]">AI Response</h2>
-              {state.status === 'responded' && (
-                <Button variant="ghost" size="sm" onClick={handleExport} aria-label="Download session">
-                  <Download size={16} />
-                  Export
+              )}
+              {(state.status !== 'idle' || state.transcript) && (
+                <Button variant="ghost" size="sm" onClick={handleReset}>
+                  <RotateCcw size={14} />
+                  Reset
                 </Button>
               )}
             </div>
+          </Card>
+
+          <Card className="flex flex-col min-h-[430px]">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2">
+                <h2 className="font-semibold text-[#2C2C2A]">AI Triage Response</h2>
+                {state.status === 'responded' && (
+                  <Badge variant={urgencyBadgeVariant}>{state.urgency.toUpperCase()} URGENCY</Badge>
+                )}
+              </div>
+              {state.status === 'responded' && (
+                <div className="flex items-center gap-1.5">
+                  <Button variant="secondary" size="sm" onClick={handleToggleSpeak}>
+                    {isSpeaking ? <Square size={14} /> : <Volume2 size={14} />}
+                    {isSpeaking ? 'Stop' : 'Listen'}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={handleExport} aria-label="Download session">
+                    <Download size={16} />
+                    Export
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {savedNotice && (
+              <div className="mb-3 flex items-center gap-2 text-xs text-[#D85A30] bg-[#FFF5EE] border border-[#F5C4B3] rounded-xl px-3 py-2">
+                <CheckCircle2 size={14} />
+                Record automatically saved to Patient Records.
+              </div>
+            )}
 
             {state.status === 'idle' && !state.response && (
               <div className="flex-1 flex flex-col items-center justify-center text-center">
                 <div className="w-12 h-12 rounded-full bg-[#F1EFE8] flex items-center justify-center mb-3">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" stroke="#D85A30" strokeWidth="1.5" fill="none"/>
-                    <path d="M12 8v4l3 3" stroke="#D85A30" strokeWidth="1.5" strokeLinecap="round"/>
-                  </svg>
+                  <Volume2 size={22} className="text-[#D85A30]" />
                 </div>
-                <p className="text-sm text-[#888780]">Your AI analysis will appear here after you record.</p>
+                <p className="text-sm text-[#888780] max-w-xs">
+                  Speak into the microphone or enter symptoms on the left to receive triage guidance and audio playback.
+                </p>
               </div>
             )}
 
             <AnimatePresence>
               {state.status === 'thinking' && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <p className="text-xs text-[#888780] mb-3">Analysing your symptoms...</p>
+                  <p className="text-xs text-[#888780] mb-3">Analysing symptoms & checking red flags...</p>
                   <TypingIndicator />
                 </motion.div>
               )}
             </AnimatePresence>
 
             {state.status === 'responded' && state.response && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex-1 flex flex-col"
-              >
-                <div className="flex-1 bg-[#F1EFE8] rounded-xl p-4 text-[#2C2C2A] leading-relaxed mb-4 overflow-y-auto max-h-64">
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex-1 flex flex-col">
+                {state.conditionLabel && (
+                  <p className="text-xs font-semibold text-[#D85A30] uppercase tracking-wide mb-2">
+                    {state.conditionLabel}
+                  </p>
+                )}
+                <div className="flex-1 bg-[#F1EFE8] rounded-xl p-4 text-[#2C2C2A] leading-relaxed mb-4 overflow-y-auto max-h-72">
                   {renderLines(state.response)}
                 </div>
                 <AudioWaveform className="mt-auto" />

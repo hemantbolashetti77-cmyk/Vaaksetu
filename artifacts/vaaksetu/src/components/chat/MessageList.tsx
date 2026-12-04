@@ -7,9 +7,10 @@ import { TypingIndicator } from './TypingIndicator';
 interface MessageListProps {
   messages: Message[];
   isLoading: boolean;
+  language?: string;
 }
 
-export function MessageList({ messages, isLoading }: MessageListProps) {
+export function MessageList({ messages, isLoading, language = 'en-IN' }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,12 +29,12 @@ export function MessageList({ messages, isLoading }: MessageListProps) {
           </div>
           <h3 className="text-[#2C2C2A] font-semibold mb-1">Start a conversation</h3>
           <p className="text-sm text-[#5F5E5A] max-w-xs">
-            Describe your symptoms and get clear, compassionate AI-powered insights.
+            Describe symptoms or tap the mic to speak in Hindi, English, or regional languages.
           </p>
         </div>
       )}
       {messages.map((msg, i) => (
-        <ChatBubble key={msg.id} message={msg} index={i} />
+        <ChatBubble key={msg.id} message={msg} index={i} language={language} />
       ))}
       <AnimatePresence>
         {isLoading && <TypingIndicator />}

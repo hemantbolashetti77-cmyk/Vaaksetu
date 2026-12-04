@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Home } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/ui/button';
 
 export function NotFound() {
   return (

@@ -1,28 +1,88 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Plus, ChevronRight, Clock } from 'lucide-react';
+import { X, Plus, ChevronRight, Clock, Trash2, Languages, BookmarkPlus, Check } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { MessageList } from '@/components/chat/MessageList';
 import { ChatInput } from '@/components/chat/ChatInput';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
-import { useChat } from '@/hooks/useChat';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useChat, type ChatThread } from '@/hooks/useChat';
+import { useAudioRecorder } from '@/hooks/useAudioRecorder';
+import { useAuth } from '@/context/AuthContext';
+import { useSession } from '@/context/SessionContext';
+import { SUPPORTED_LANGUAGES } from '@/utils/speech';
+import { analyzeSymptoms } from '@/utils/symptomAnalyzer';
 
 const conversationStarters = [
   'I have a persistent headache for two days...',
-  'Feeling fatigued and dizzy in the mornings...',
-  'Sharp chest pain after eating...',
-  'Swollen ankle after a walk...',
+  'High fever with chills since last night...',
+  'मुझे दो दिन से बुखार और खांसी है',
+  'Chest pain and difficulty breathing',
 ];
 
 export function Chat() {
-  const { messages, isLoading, error, sendMessage, clearMessages } = useChat();
+  const { admin } = useAuth();
+  const { addSession } = useSession();
+  const [language, setLanguage] = useState(admin?.preferredLanguage || 'en-IN');
+  const {
+    threads,
+    activeThreadId,
+    messages,
+    isLoading,
+    error,
+    sendMessage,
+    selectThread,
+    deleteThread,
+    clearMessages,
+  } = useChat(language);
+
+  const {
+    isRecording,
+    liveText,
+    error: voiceError,
+    startRecording,
+    stopRecording,
+    resetTranscript,
+  } = useAudioRecorder(language);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sessions] = useState([
-    { id: '1', date: 'Apr 8, 2026', preview: 'Headache on left side...' },
-    { id: '2', date: 'Apr 5, 2026', preview: 'Burning sensation after...' },
-    { id: '3', date: 'Apr 1, 2026', preview: 'Swollen knee after...' },
-  ]);
+  const [patientName, setPatientName] = useState('');
+  const [savedToRecords, setSavedToRecords] = useState(false);
+
+  const handleVoiceToggle = async () => {
+    if (!isRecording) {
+      resetTranscript();
+      await startRecording(language);
+    } else {
+      await stopRecording();
+    }
+  };
+
+  const handleSaveRecord = () => {
+    const userMsgs = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' | ');
+    const aiMsgs = messages.filter((m) => m.role === 'assistant');
+    const latestAi = aiMsgs[aiMsgs.length - 1]?.content ?? '';
+    if (!userMsgs) return;
+
+    const triage = analyzeSymptoms(userMsgs, language);
+    addSession({
+      id: Date.now().toString(),
+      date: new Date().toISOString(),
+      duration: 60,
+      transcript: userMsgs,
+      response: latestAi || triage.response,
+      symptoms: triage.symptoms,
+      patientName: patientName.trim() || 'Chat Patient',
+      village: admin?.location,
+      urgency: triage.urgency,
+      language,
+      source: 'chat',
+      adminId: admin?.adminId,
+      adminName: admin?.fullName,
+    });
+    setSavedToRecords(true);
+    setTimeout(() => setSavedToRecords(false), 3000);
+  };
 
   return (
     <PageWrapper noFooter>
@@ -47,7 +107,16 @@ export function Chat() {
                     <X size={18} />
                   </button>
                 </div>
-                <SidebarContent sessions={sessions} onNewChat={clearMessages} />
+                <SidebarContent
+                  threads={threads}
+                  activeThreadId={activeThreadId}
+                  onSelect={(id) => {
+                    selectThread(id);
+                    setSidebarOpen(false);
+                  }}
+                  onDelete={deleteThread}
+                  onNewChat={clearMessages}
+                />
               </div>
             </motion.div>
           )}
@@ -62,12 +131,18 @@ export function Chat() {
             </Button>
           </div>
           <div className="flex-1 overflow-y-auto px-3 space-y-1">
-            <SidebarContent sessions={sessions} onNewChat={clearMessages} />
+            <SidebarContent
+              threads={threads}
+              activeThreadId={activeThreadId}
+              onSelect={selectThread}
+              onDelete={deleteThread}
+              onNewChat={clearMessages}
+            />
           </div>
         </div>
 
         <div className="flex-1 flex flex-col overflow-hidden bg-[#F1EFE8]">
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-[#D3D1C7] bg-white">
+          <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 border-b border-[#D3D1C7] bg-white">
             <button
               className="md:hidden text-[#5F5E5A] hover:text-[#2C2C2A]"
               onClick={() => setSidebarOpen(true)}
@@ -76,17 +151,48 @@ export function Chat() {
               <ChevronRight size={20} />
             </button>
             <h1 className="font-semibold text-[#2C2C2A]">Chat with Vaaksetu</h1>
-            <Badge variant="coral" className="ml-auto">AI</Badge>
+            <Badge variant="coral">AI Triage</Badge>
+
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                placeholder="Patient name (optional)"
+                className="hidden sm:block w-40 rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1 text-xs text-[#2C2C2A] focus:outline-none focus:border-[#D85A30]"
+              />
+              <div className="flex items-center gap-1 rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2 py-1">
+                <Languages size={14} className="text-[#D85A30]" />
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="text-xs font-medium text-[#2C2C2A] bg-transparent focus:outline-none"
+                  aria-label="Select language"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>{l.shortLabel}</option>
+                  ))}
+                </select>
+              </div>
+              {messages.length > 0 && (
+                <Button variant="secondary" size="sm" onClick={handleSaveRecord}>
+                  {savedToRecords ? <Check size={14} /> : <BookmarkPlus size={14} />}
+                  {savedToRecords ? 'Saved' : 'Save Record'}
+                </Button>
+              )}
+            </div>
           </div>
 
           {messages.length === 0 && !isLoading && (
             <div className="p-6">
-              <p className="text-xs text-[#888780] mb-3 uppercase tracking-wide font-medium">Try asking about</p>
+              <p className="text-xs text-[#888780] mb-3 uppercase tracking-wide font-medium">
+                Try asking or tap the mic to speak
+              </p>
               <div className="flex flex-wrap gap-2">
-                {conversationStarters.map(s => (
+                {conversationStarters.map((s) => (
                   <button
                     key={s}
-                    onClick={() => sendMessage(s)}
+                    onClick={() => sendMessage(s, language)}
                     className="text-sm bg-white border border-[#D3D1C7] rounded-xl px-3 py-2 text-[#5F5E5A] hover:border-[#D85A30] hover:text-[#D85A30] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D85A30]"
                   >
                     {s}
@@ -96,14 +202,20 @@ export function Chat() {
             </div>
           )}
 
-          {error && (
+          {(error || voiceError) && (
             <div className="mx-4 mt-3 border-l-4 border-[#993C1D] bg-[#FAECE7] rounded-xl p-3 text-sm text-[#993C1D]">
-              {error}
+              {error || voiceError}
             </div>
           )}
 
-          <MessageList messages={messages} isLoading={isLoading} />
-          <ChatInput onSend={sendMessage} disabled={isLoading} />
+          <MessageList messages={messages} isLoading={isLoading} language={language} />
+          <ChatInput
+            onSend={(msg) => sendMessage(msg, language)}
+            onVoiceToggle={handleVoiceToggle}
+            isListening={isRecording}
+            voiceText={liveText}
+            disabled={isLoading}
+          />
         </div>
       </div>
     </PageWrapper>
@@ -111,26 +223,55 @@ export function Chat() {
 }
 
 function SidebarContent({
-  sessions,
-  onNewChat,
+  threads,
+  activeThreadId,
+  onSelect,
+  onDelete,
 }: {
-  sessions: { id: string; date: string; preview: string }[];
+  threads: ChatThread[];
+  activeThreadId: string | null;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
   onNewChat: () => void;
 }) {
+  if (threads.length === 0) {
+    return (
+      <p className="text-xs text-[#888780] px-3 py-4">
+        No saved chats yet. Start a conversation or speak using the mic.
+      </p>
+    );
+  }
+
   return (
-    <>
-      {sessions.map(s => (
-        <button
+    <div className="space-y-1">
+      {threads.map((s) => (
+        <div
           key={s.id}
-          className="w-full text-left rounded-xl px-3 py-2.5 hover:bg-[#F1EFE8] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D85A30]"
+          className={`group flex items-center gap-1 rounded-xl px-3 py-2.5 transition-colors ${
+            activeThreadId === s.id ? 'bg-[#FFF5EE] border border-[#F5C4B3]' : 'hover:bg-[#F1EFE8]'
+          }`}
         >
-          <div className="flex items-center gap-1.5 text-xs text-[#888780] mb-0.5">
-            <Clock size={11} />
-            {s.date}
-          </div>
-          <p className="text-sm text-[#2C2C2A] truncate">{s.preview}</p>
-        </button>
+          <button
+            type="button"
+            onClick={() => onSelect(s.id)}
+            className="flex-1 text-left min-w-0"
+          >
+            <div className="flex items-center gap-1.5 text-xs text-[#888780] mb-0.5">
+              <Clock size={11} />
+              <span>{new Date(s.updatedAt).toLocaleDateString()}</span>
+            </div>
+            <p className="text-sm text-[#2C2C2A] truncate font-medium">{s.title}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(s.id)}
+            aria-label="Delete conversation"
+            className="opacity-60 group-hover:opacity-100 p-1 rounded-lg text-[#888780] hover:text-[#993C1D] hover:bg-[#FAECE7] transition-colors"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       ))}
-    </>
+    </div>
   );
 }

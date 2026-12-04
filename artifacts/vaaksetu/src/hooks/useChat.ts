@@ -1,56 +1,161 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { analyzeSymptoms, type UrgencyLevel } from '@/utils/symptomAnalyzer';
 
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  urgency?: UrgencyLevel;
 }
 
-export function useChat() {
+export interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: string;
+  language: string;
+  messages: Array<Omit<Message, 'timestamp'> & { timestamp: string }>;
+}
+
+const CHAT_THREADS_KEY = 'vaaksetu_chat_threads_v1';
+
+function loadThreads(): ChatThread[] {
+  try {
+    const raw = localStorage.getItem(CHAT_THREADS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatThread[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useChat(language = 'en-IN') {
+  const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads());
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sendMessage = useCallback(async (content: string) => {
-    if (!content.trim()) return;
-
-    const userMsg: Message = {
-      id: Math.random().toString(36).slice(2),
-      role: 'user',
-      content,
-      timestamp: new Date(),
-    };
-
-    setMessages(prev => [...prev, userMsg]);
-    setIsLoading(true);
-    setError(null);
-
+  useEffect(() => {
     try {
-      await new Promise(res => setTimeout(res, 1500 + Math.random() * 1000));
-      const responses = [
-        "Based on your symptoms, this sounds like it could be related to tension headaches. These are commonly caused by stress, dehydration, or poor posture. I recommend staying hydrated, taking short breaks, and if symptoms persist beyond 48 hours, please consult your physician.",
-        "The symptoms you're describing — particularly the fatigue and mild discomfort — may suggest vitamin D deficiency, which is quite common. A blood test can confirm this. Meanwhile, ensure you're getting adequate sunlight and consider a balanced diet rich in vitamin D sources.",
-        "Thank you for sharing those details. What you're experiencing could be related to seasonal allergies, especially given the time of year. Antihistamines often help. However, if you experience difficulty breathing or severe reactions, seek immediate medical attention.",
-      ];
-      const aiMsg: Message = {
-        id: Math.random().toString(36).slice(2),
-        role: 'assistant',
-        content: responses[Math.floor(Math.random() * responses.length)],
-        timestamp: new Date(),
-      };
-      setMessages(prev => [...prev, aiMsg]);
+      localStorage.setItem(CHAT_THREADS_KEY, JSON.stringify(threads));
     } catch {
-      setError('Failed to get a response. Please try again.');
-    } finally {
-      setIsLoading(false);
+      // ignore storage quota errors
     }
+  }, [threads]);
+
+  const syncThread = useCallback((threadId: string, nextMessages: Message[], lang: string) => {
+    const firstUser = nextMessages.find((m) => m.role === 'user');
+    const title = firstUser ? firstUser.content.slice(0, 42) : 'New Consultation';
+    const serialized = nextMessages.map((m) => ({
+      ...m,
+      timestamp: m.timestamp.toISOString(),
+    }));
+
+    setThreads((prev) => {
+      const existing = prev.find((t) => t.id === threadId);
+      const updated: ChatThread = {
+        id: threadId,
+        title,
+        updatedAt: new Date().toISOString(),
+        language: lang,
+        messages: serialized,
+      };
+      if (existing) {
+        return [updated, ...prev.filter((t) => t.id !== threadId)];
+      }
+      return [updated, ...prev];
+    });
   }, []);
 
+  const sendMessage = useCallback(
+    async (content: string, overrideLanguage?: string) => {
+      const trimmed = content.trim();
+      if (!trimmed) return;
+
+      const activeLang = overrideLanguage || language;
+      const threadId = activeThreadId ?? `chat-${Date.now()}`;
+      if (!activeThreadId) setActiveThreadId(threadId);
+
+      const userMsg: Message = {
+        id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        content: trimmed,
+        timestamp: new Date(),
+      };
+
+      const withUser = [...messages, userMsg];
+      setMessages(withUser);
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        await new Promise((res) => setTimeout(res, 650));
+        const triage = analyzeSymptoms(trimmed, activeLang);
+        const aiMsg: Message = {
+          id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          content: triage.response,
+          timestamp: new Date(),
+          urgency: triage.urgency,
+        };
+        const withAi = [...withUser, aiMsg];
+        setMessages(withAi);
+        syncThread(threadId, withAi, activeLang);
+        return { userMsg, aiMsg, triage };
+      } catch {
+        setError('Failed to analyse symptoms. Please try again.');
+        return undefined;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [activeThreadId, language, messages, syncThread],
+  );
+
+  const selectThread = useCallback(
+    (threadId: string) => {
+      const found = threads.find((t) => t.id === threadId);
+      if (!found) return;
+      setActiveThreadId(found.id);
+      setMessages(
+        found.messages.map((m) => ({
+          ...m,
+          timestamp: new Date(m.timestamp),
+        })),
+      );
+      setError(null);
+    },
+    [threads],
+  );
+
+  const deleteThread = useCallback(
+    (threadId: string) => {
+      setThreads((prev) => prev.filter((t) => t.id !== threadId));
+      if (activeThreadId === threadId) {
+        setActiveThreadId(null);
+        setMessages([]);
+      }
+    },
+    [activeThreadId],
+  );
+
   const clearMessages = useCallback(() => {
+    setActiveThreadId(null);
     setMessages([]);
     setError(null);
   }, []);
 
-  return { messages, isLoading, error, sendMessage, clearMessages };
+  return {
+    threads,
+    activeThreadId,
+    messages,
+    isLoading,
+    error,
+    sendMessage,
+    selectThread,
+    deleteThread,
+    clearMessages,
+  };
 }
