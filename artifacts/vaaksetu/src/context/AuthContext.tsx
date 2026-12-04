@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import api from '@/services/api';
 
 export interface AdminUser {
   id: string;
@@ -12,14 +13,10 @@ export interface AdminUser {
   loggedInAt: string;
 }
 
-interface StoredAccount extends AdminUser {
-  pin: string;
-}
-
 interface AuthContextType {
   admin: AdminUser | null;
   isAuthenticated: boolean;
-  login: (identifier: string, pin: string) => { ok: boolean; error?: string };
+  login: (identifier: string, pin: string) => Promise<{ ok: boolean; error?: string }>;
   register: (input: {
     fullName: string;
     adminId: string;
@@ -29,16 +26,15 @@ interface AuthContextType {
     location: string;
     preferredLanguage: string;
     pin: string;
-  }) => { ok: boolean; error?: string };
-  loginDemoAdmin: () => void;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  loginDemoAdmin: () => Promise<void>;
   logout: () => void;
   updatePreferredLanguage: (lang: string) => void;
 }
 
 const ACTIVE_ADMIN_KEY = 'vaaksetu_active_admin_v1';
-const ACCOUNTS_KEY = 'vaaksetu_admin_accounts_v1';
 
-const defaultDemoAccount: StoredAccount = {
+const demoAdminFallback: AdminUser = {
   id: 'admin-demo-1',
   adminId: 'ADM-1024',
   fullName: 'Dr. Sunita Sharma',
@@ -47,23 +43,8 @@ const defaultDemoAccount: StoredAccount = {
   department: 'Primary Triage & Telehealth',
   location: 'Central Health Hub',
   preferredLanguage: 'en-IN',
-  pin: '1234',
   loggedInAt: new Date().toISOString(),
 };
-
-function loadAccounts(): StoredAccount[] {
-  try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) {
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([defaultDemoAccount]));
-      return [defaultDemoAccount];
-    }
-    const parsed = JSON.parse(raw) as StoredAccount[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [defaultDemoAccount];
-  } catch {
-    return [defaultDemoAccount];
-  }
-}
 
 function loadActiveAdmin(): AdminUser | null {
   try {
@@ -87,28 +68,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [admin]);
 
-  const login = useCallback((identifier: string, pin: string) => {
-    const accounts = loadAccounts();
-    const query = identifier.trim().toLowerCase();
-    const match = accounts.find(
-      (a) =>
-        a.adminId.toLowerCase() === query ||
-        a.email.toLowerCase() === query ||
-        a.phone.trim() === identifier.trim(),
-    );
-    if (!match) {
-      return { ok: false, error: 'Admin ID, Email, or Phone not found. Try Demo Login or create an account.' };
+  const login = useCallback(async (identifier: string, pin: string) => {
+    try {
+      const res = await api.post<{ admin: AdminUser }>('/auth/login', { identifier, pin });
+      setAdmin(res.data.admin);
+      return { ok: true };
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Admin login failed. Please verify your credentials.';
+      return { ok: false, error: message };
     }
-    if (match.pin !== pin.trim()) {
-      return { ok: false, error: 'Incorrect PIN/password. Please verify and try again.' };
-    }
-    const { pin: _pin, ...publicAdmin } = match;
-    setAdmin({ ...publicAdmin, loggedInAt: new Date().toISOString() });
-    return { ok: true };
   }, []);
 
   const register = useCallback(
-    (input: {
+    async (input: {
       fullName: string;
       adminId: string;
       email: string;
@@ -118,40 +92,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       preferredLanguage: string;
       pin: string;
     }) => {
-      const accounts = loadAccounts();
-      const exists = accounts.some(
-        (a) =>
-          a.adminId.toLowerCase() === input.adminId.trim().toLowerCase() ||
-          a.email.toLowerCase() === input.email.trim().toLowerCase() ||
-          a.phone.trim() === input.phone.trim(),
-      );
-      if (exists) {
-        return { ok: false, error: 'An admin account with this ID, Email, or Phone already exists.' };
+      try {
+        const res = await api.post<{ admin: AdminUser }>('/auth/register', input);
+        setAdmin(res.data.admin);
+        return { ok: true };
+      } catch (err: unknown) {
+        const message =
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+          'Admin registration failed.';
+        return { ok: false, error: message };
       }
-      const newAccount: StoredAccount = {
-        id: `admin-${Date.now()}`,
-        adminId: input.adminId.trim().toUpperCase(),
-        fullName: input.fullName.trim(),
-        email: input.email.trim().toLowerCase(),
-        phone: input.phone.trim(),
-        department: input.department.trim(),
-        location: input.location.trim(),
-        preferredLanguage: input.preferredLanguage,
-        pin: input.pin.trim(),
-        loggedInAt: new Date().toISOString(),
-      };
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([newAccount, ...accounts]));
-      const { pin: _pin, ...publicAdmin } = newAccount;
-      setAdmin(publicAdmin);
-      return { ok: true };
     },
     [],
   );
 
-  const loginDemoAdmin = useCallback(() => {
-    const { pin: _pin, ...publicAdmin } = defaultDemoAccount;
-    setAdmin({ ...publicAdmin, loggedInAt: new Date().toISOString() });
-  }, []);
+  const loginDemoAdmin = useCallback(async () => {
+    const res = await login('ADM-1024', '1234');
+    if (!res.ok) {
+      setAdmin({ ...demoAdminFallback, loggedInAt: new Date().toISOString() });
+    }
+  }, [login]);
 
   const logout = useCallback(() => {
     setAdmin(null);

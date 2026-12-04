@@ -29,10 +29,14 @@ export function Login() {
   const [preferredLanguage, setPreferredLanguage] = useState('en-IN');
   const [regPin, setRegPin] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = login(identifier, pin);
+    setSubmitting(true);
+    const res = await login(identifier, pin);
+    setSubmitting(false);
     if (!res.ok) {
       setError(res.error ?? 'Authentication failed');
       return;
@@ -40,14 +44,15 @@ export function Login() {
     navigate('/voice');
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!fullName.trim() || !adminId.trim() || !email.trim() || regPin.trim().length < 4) {
       setError('Please fill all required fields and choose at least a 4-character password/PIN.');
       return;
     }
-    const res = register({
+    setSubmitting(true);
+    const res = await register({
       fullName,
       adminId,
       email,
@@ -57,6 +62,7 @@ export function Login() {
       preferredLanguage,
       pin: regPin,
     });
+    setSubmitting(false);
     if (!res.ok) {
       setError(res.error ?? 'Registration failed');
       return;
@@ -64,8 +70,10 @@ export function Login() {
     navigate('/voice');
   };
 
-  const handleDemoLogin = () => {
-    loginDemoAdmin();
+  const handleDemoLogin = async () => {
+    setSubmitting(true);
+    await loginDemoAdmin();
+    setSubmitting(false);
     navigate('/voice');
   };
 

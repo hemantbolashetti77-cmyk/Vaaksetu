@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import api from '@/services/api';
 import { analyzeSymptoms, type UrgencyLevel } from '@/utils/symptomAnalyzer';
 
 export interface Message {
@@ -38,6 +39,23 @@ export function useChat(language = 'en-IN') {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    api
+      .get<{ threads: ChatThread[] }>('/chats')
+      .then((res) => {
+        if (active && Array.isArray(res.data?.threads)) {
+          setThreads(res.data.threads);
+        }
+      })
+      .catch(() => {
+        // Keep local cache if backend is temporarily unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(CHAT_THREADS_KEY, JSON.stringify(threads));
     } catch {
@@ -52,21 +70,16 @@ export function useChat(language = 'en-IN') {
       ...m,
       timestamp: m.timestamp.toISOString(),
     }));
+    const updated: ChatThread = {
+      id: threadId,
+      title,
+      updatedAt: new Date().toISOString(),
+      language: lang,
+      messages: serialized,
+    };
 
-    setThreads((prev) => {
-      const existing = prev.find((t) => t.id === threadId);
-      const updated: ChatThread = {
-        id: threadId,
-        title,
-        updatedAt: new Date().toISOString(),
-        language: lang,
-        messages: serialized,
-      };
-      if (existing) {
-        return [updated, ...prev.filter((t) => t.id !== threadId)];
-      }
-      return [updated, ...prev];
-    });
+    setThreads((prev) => [updated, ...prev.filter((t) => t.id !== threadId)]);
+    void api.put(`/chats/${threadId}`, updated).catch(() => undefined);
   }, []);
 
   const sendMessage = useCallback(
@@ -133,6 +146,7 @@ export function useChat(language = 'en-IN') {
   const deleteThread = useCallback(
     (threadId: string) => {
       setThreads((prev) => prev.filter((t) => t.id !== threadId));
+      void api.delete(`/chats/${threadId}`).catch(() => undefined);
       if (activeThreadId === threadId) {
         setActiveThreadId(null);
         setMessages([]);
