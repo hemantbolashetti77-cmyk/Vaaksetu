@@ -3,6 +3,7 @@ import { PatientRecordModel, type IPatientRecord } from "../models/PatientRecord
 
 const router: IRouter = Router();
 
+/** Converts a MongoDB PatientRecord document into the clean JSON format expected by the frontend. */
 function serializeRecord(doc: IPatientRecord) {
   return {
     id: doc.recordId,
@@ -23,6 +24,7 @@ function serializeRecord(doc: IPatientRecord) {
   };
 }
 
+/** GET /api/sessions — Lists all recorded patient sessions from MongoDB, newest first. */
 router.get("/", async (_req, res) => {
   try {
     const docs = await PatientRecordModel.find().sort({ date: -1, createdAt: -1 });
@@ -32,6 +34,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
+/** GET /api/sessions/:id — Fetches a single patient record by its recordId. */
 router.get("/:id", async (req, res) => {
   try {
     const doc = await PatientRecordModel.findOne({ recordId: req.params.id });
@@ -45,6 +48,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+/** POST /api/sessions — Saves a new patient consultation (or updates it if recordId already exists). */
 router.post("/", async (req, res) => {
   try {
     const body = req.body ?? {};
@@ -73,7 +77,7 @@ router.post("/", async (req, res) => {
         adminId: body.adminId ? String(body.adminId) : undefined,
         adminName: body.adminName ? String(body.adminName) : undefined,
       },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: "after", runValidators: true },
     );
 
     res.status(201).json({ session: serializeRecord(doc) });
@@ -82,12 +86,13 @@ router.post("/", async (req, res) => {
   }
 });
 
+/** PATCH /api/sessions/:id — Updates specific fields on an existing patient record. */
 router.patch("/:id", async (req, res) => {
   try {
     const doc = await PatientRecordModel.findOneAndUpdate(
       { recordId: req.params.id },
       { $set: req.body },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!doc) {
       res.status(404).json({ error: "Patient record not found" });
@@ -99,6 +104,7 @@ router.patch("/:id", async (req, res) => {
   }
 });
 
+/** DELETE /api/sessions/:id — Deletes a single patient record from MongoDB. */
 router.delete("/:id", async (req, res) => {
   try {
     const deleted = await PatientRecordModel.findOneAndDelete({ recordId: req.params.id });
@@ -112,6 +118,7 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
+/** DELETE /api/sessions — Clears all patient records from MongoDB. */
 router.delete("/", async (_req, res) => {
   try {
     await PatientRecordModel.deleteMany({});

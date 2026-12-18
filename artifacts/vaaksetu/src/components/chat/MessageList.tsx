@@ -10,6 +10,7 @@ interface MessageListProps {
   language?: string;
 }
 
+/** Scrollable list of chat messages that auto-scrolls to the latest reply. */
 export function MessageList({ messages, isLoading, language = 'en-IN' }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 

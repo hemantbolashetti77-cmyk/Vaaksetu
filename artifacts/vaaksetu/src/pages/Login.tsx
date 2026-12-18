@@ -9,6 +9,11 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/context/AuthContext';
 import { SUPPORTED_LANGUAGES } from '@/utils/speech';
 
+/**
+ * Admin Portal page (/login):
+ * Allows clinic administrators to sign in, register a new admin account in MongoDB,
+ * or sign in with the seeded demo account (ADM-1024 / PIN 1234).
+ */
 export function Login() {
   const navigate = useNavigate();
   const { admin, login, register, loginDemoAdmin, logout } = useAuth();

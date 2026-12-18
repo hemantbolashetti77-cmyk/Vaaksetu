@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { useScrollAnimation } from '@/hooks/useScrollAnimation';
 import { fadeUpVariants, slideLeftVariants } from '@/utils/constants';
 
+/** Top Hero section with the Vaaksetu tagline, action buttons, and animated mic SVG. */
 function HeroSection() {
   return (
     <section className="relative min-h-screen flex items-center bg-[#F1EFE8] overflow-hidden">
@@ -128,6 +129,7 @@ function HeroSection() {
   );
 }
 
+/** "How It Works" 3-step visual guide section on the home page. */
 function HowItWorksSection() {
   const { ref, isInView } = useScrollAnimation();
   const steps = [

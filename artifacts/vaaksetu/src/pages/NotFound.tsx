@@ -5,6 +5,7 @@ import { Home } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button } from '@/components/ui/button';
 
+/** 404 fallback page shown when a user visits an unknown route. */
 export function NotFound() {
   return (
     <PageWrapper>

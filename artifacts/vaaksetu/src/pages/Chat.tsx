@@ -13,6 +13,7 @@ import { useSession } from '@/context/SessionContext';
 import { SUPPORTED_LANGUAGES } from '@/utils/speech';
 import { analyzeSymptoms } from '@/utils/symptomAnalyzer';
 
+// Quick-start example symptoms shown on an empty chat screen
 const conversationStarters = [
   'I have a persistent headache for two days...',
   'High fever with chills since last night...',
@@ -20,6 +21,11 @@ const conversationStarters = [
   'Chest pain and difficulty breathing',
 ];
 
+/**
+ * Text + Voice Chat page (/chat):
+ * Lets users chat in multiple languages, save threads in MongoDB (/api/chats),
+ * and optionally save the conversation as a formal Patient Record (/api/sessions).
+ */
 export function Chat() {
   const { admin } = useAuth();
   const { addSession } = useSession();

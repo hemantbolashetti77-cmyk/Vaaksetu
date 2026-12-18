@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
+// Minimal TypeScript shapes for the browser's Web Speech API (Chrome / Edge)
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
   confidence: number;
@@ -39,6 +40,7 @@ interface SpeechRecognitionInstance extends EventTarget {
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
 
+/** Finds the browser's SpeechRecognition constructor (standard or webkit-prefixed). */
 function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -48,6 +50,10 @@ function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null 
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+/**
+ * Custom hook that records microphone audio (MediaRecorder) AND converts
+ * spoken words into live text (Web Speech API) in the chosen language.
+ */
 export function useAudioRecorder(defaultLang = 'en-IN') {
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState('');

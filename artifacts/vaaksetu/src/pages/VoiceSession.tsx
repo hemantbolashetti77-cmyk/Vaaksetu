@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { analyzeSymptoms, type UrgencyLevel } from '@/utils/symptomAnalyzer';
 import { SUPPORTED_LANGUAGES, speakText, stopSpeaking } from '@/utils/speech';
 
+// Possible steps during a live voice consultation
 type SessionState = 'idle' | 'recording' | 'transcribing' | 'thinking' | 'responded' | 'error';
 
 interface State {
@@ -47,6 +48,7 @@ const initialState: State = {
   elapsed: 0,
 };
 
+/** State machine reducer controlling voice recording, transcription, AI thinking, and response display. */
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'START_RECORDING': return { ...initialState, status: 'recording' };
@@ -68,6 +70,10 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+/**
+ * Voice Consultation page (/voice):
+ * Records spoken symptoms, analyzes urgency, speaks back guidance, and saves the patient record to MongoDB.
+ */
 export function VoiceSession() {
   const { admin } = useAuth();
   const { addSession } = useSession();

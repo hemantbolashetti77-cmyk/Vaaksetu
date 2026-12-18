@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Document } from "mongoose";
 
+/** One single message (from either the patient/user or the AI assistant) inside a chat thread. */
 export interface IChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -8,6 +9,7 @@ export interface IChatMessage {
   urgency?: "low" | "moderate" | "high" | "emergency";
 }
 
+/** Full conversation thread stored in MongoDB ("chatthreads" collection). */
 export interface IChatThread extends Document {
   threadId: string;
   title: string;
@@ -18,6 +20,7 @@ export interface IChatThread extends Document {
   updatedAt: Date;
 }
 
+// Sub-schema for messages stored inside a chat thread (_id: false avoids extra subdocument IDs)
 const chatMessageSchema = new Schema<IChatMessage>(
   {
     id: { type: String, required: true },

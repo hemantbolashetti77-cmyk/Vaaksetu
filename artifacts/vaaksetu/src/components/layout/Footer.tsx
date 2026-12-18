@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+/** Dark footer displayed at the bottom of pages with navigation links and medical disclaimer. */
 export function Footer() {
   return (
     <footer className="bg-[#2C2C2A] text-white mt-auto">

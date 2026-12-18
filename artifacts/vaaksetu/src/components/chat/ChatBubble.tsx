@@ -10,6 +10,7 @@ interface ChatBubbleProps {
   language?: string;
 }
 
+/** Converts basic markdown (**bold**, - bullets, > quotes) into styled HTML inside chat replies. */
 function renderMarkdown(text: string) {
   const lines = text.split('\n');
   return lines.map((line, i) => {
@@ -34,6 +35,7 @@ function renderMarkdown(text: string) {
   });
 }
 
+/** Renders a single user or AI chat bubble, with a "Listen" button on AI replies. */
 export function ChatBubble({ message, index, language = 'en-IN' }: ChatBubbleProps) {
   const isUser = message.role === 'user';
   const [speaking, setSpeaking] = useState(false);

@@ -1,3 +1,4 @@
+// Shared Framer Motion animation presets used across pages and cards
 export const fadeUpVariants = {
   hidden: { opacity: 0, y: 30 },
   visible: (i: number = 0) => ({

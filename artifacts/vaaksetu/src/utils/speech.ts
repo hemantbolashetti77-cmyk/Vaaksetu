@@ -1,9 +1,11 @@
+/** Option displayed in the language dropdown on Voice, Chat, Login, and History pages. */
 export interface LanguageOption {
   code: string;
   label: string;
   shortLabel: string;
 }
 
+/** Languages supported for browser voice recognition and spoken TTS playback. */
 export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'en-IN', label: 'English (India)', shortLabel: 'EN' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)', shortLabel: 'HI' },
@@ -14,6 +16,7 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'te-IN', label: 'తెలుగు (Telugu)', shortLabel: 'TE' },
 ];
 
+/** Removes markdown symbols (**, >, -) so text sounds natural when read aloud. */
 export function stripMarkdownForSpeech(text: string): string {
   return text
     .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -22,6 +25,7 @@ export function stripMarkdownForSpeech(text: string): string {
     .replace(/\n+/g, '. ');
 }
 
+/** Uses the browser's built-in Text-to-Speech (SpeechSynthesis) to read guidance aloud. */
 export function speakText(text: string, lang = 'en-IN', onEnd?: () => void): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return false;
@@ -38,6 +42,7 @@ export function speakText(text: string, lang = 'en-IN', onEnd?: () => void): boo
   return true;
 }
 
+/** Immediately stops any active voice playback. */
 export function stopSpeaking(): void {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();

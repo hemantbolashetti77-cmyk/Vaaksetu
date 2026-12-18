@@ -6,6 +6,7 @@ interface AudioWaveformProps {
   className?: string;
 }
 
+/** Interactive audio waveform player powered by wavesurfer.js for recorded consultations. */
 export function AudioWaveform({ audioUrl, className = '' }: AudioWaveformProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<import('wavesurfer.js').default | null>(null);

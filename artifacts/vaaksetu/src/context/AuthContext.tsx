@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import api from '@/services/api';
 
+/** Details of the currently signed-in clinic administrator. */
 export interface AdminUser {
   id: string;
   adminId: string;
@@ -32,8 +33,10 @@ interface AuthContextType {
   updatePreferredLanguage: (lang: string) => void;
 }
 
+// Key used to remember the signed-in admin across browser refreshes
 const ACTIVE_ADMIN_KEY = 'vaaksetu_active_admin_v1';
 
+// Offline fallback profile if the user clicks "Demo Sign-In" when the backend is offline
 const demoAdminFallback: AdminUser = {
   id: 'admin-demo-1',
   adminId: 'ADM-1024',
@@ -46,6 +49,7 @@ const demoAdminFallback: AdminUser = {
   loggedInAt: new Date().toISOString(),
 };
 
+/** Reads the previously signed-in admin from localStorage, if available. */
 function loadActiveAdmin(): AdminUser | null {
   try {
     const raw = localStorage.getItem(ACTIVE_ADMIN_KEY);
@@ -57,9 +61,11 @@ function loadActiveAdmin(): AdminUser | null {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Provides admin sign-in, registration, and logout state to the entire app. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<AdminUser | null>(() => loadActiveAdmin());
 
+  // Keep localStorage in sync whenever the logged-in admin changes
   useEffect(() => {
     if (admin) {
       localStorage.setItem(ACTIVE_ADMIN_KEY, JSON.stringify(admin));
@@ -68,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [admin]);
 
+  // Verify credentials against POST /api/auth/login (stored in MongoDB)
   const login = useCallback(async (identifier: string, pin: string) => {
     try {
       const res = await api.post<{ admin: AdminUser }>('/auth/login', { identifier, pin });
@@ -81,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Create a new admin in MongoDB via POST /api/auth/register
   const register = useCallback(
     async (input: {
       fullName: string;
@@ -106,6 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  // One-click sign-in using the seeded default admin (ADM-1024 / PIN 1234)
   const loginDemoAdmin = useCallback(async () => {
     const res = await login('ADM-1024', '1234');
     if (!res.ok) {
@@ -138,6 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Custom hook so any page/component can access the logged-in admin. */
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

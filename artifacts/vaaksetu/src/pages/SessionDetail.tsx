@@ -11,6 +11,11 @@ import { useSession } from '@/context/SessionContext';
 import { formatDate, formatTime, formatDuration } from '@/utils/formatters';
 import { speakText, stopSpeaking } from '@/utils/speech';
 
+/**
+ * Single Patient Record page (/history/:id):
+ * Shows full patient metadata, audio waveform player, symptom transcript,
+ * AI triage guidance (with TTS Listen button), and .txt report download.
+ */
 export function SessionDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();

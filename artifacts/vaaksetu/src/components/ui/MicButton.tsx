@@ -11,6 +11,7 @@ interface MicButtonProps {
   className?: string;
 }
 
+/** Large animated microphone button with idle, pulsing recording, and processing states. */
 export function MicButton({ state, onClick, className = '' }: MicButtonProps) {
   const ariaLabel =
     state === 'idle'

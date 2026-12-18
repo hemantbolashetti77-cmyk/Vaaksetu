@@ -11,23 +11,25 @@ import { NotFound } from '@/pages/NotFound';
 import { SessionProvider } from '@/context/SessionContext';
 import { AuthProvider } from '@/context/AuthContext';
 
+/** Handles page switching with smooth fade animations between routes. */
 function AnimatedRoutes() {
   const location = useLocation();
   return (
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
-        <Route path="/" element={<Home />} />
-        <Route path="/voice" element={<VoiceSession />} />
-        <Route path="/chat" element={<Chat />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/history/:id" element={<SessionDetail />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="*" element={<NotFound />} />
+        <Route path="/" element={<Home />} />                     {/* Landing / Dashboard */}
+        <Route path="/voice" element={<VoiceSession />} />        {/* Live voice triage */}
+        <Route path="/chat" element={<Chat />} />                 {/* Text + mic chat triage */}
+        <Route path="/history" element={<History />} />           {/* Saved patient records */}
+        <Route path="/history/:id" element={<SessionDetail />} /> {/* Single record details */}
+        <Route path="/login" element={<Login />} />               {/* Admin sign-in & profile */}
+        <Route path="*" element={<NotFound />} />                 {/* Fallback 404 page */}
       </Routes>
     </AnimatePresence>
   );
 }
 
+/** Root application component wrapping auth state, patient session storage, and routing. */
 function App() {
   const base = import.meta.env.BASE_URL?.replace(/\/$/, '') || '';
   return (

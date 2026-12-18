@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import api from '@/services/api';
 import { analyzeSymptoms, type UrgencyLevel } from '@/utils/symptomAnalyzer';
 
+/** One chat message shown in the Chat page. */
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -10,6 +11,7 @@ export interface Message {
   urgency?: UrgencyLevel;
 }
 
+/** A full conversation thread saved in MongoDB (/api/chats) and localStorage. */
 export interface ChatThread {
   id: string;
   title: string;
@@ -20,6 +22,7 @@ export interface ChatThread {
 
 const CHAT_THREADS_KEY = 'vaaksetu_chat_threads_v1';
 
+/** Reads cached chat threads from localStorage before the server responds. */
 function loadThreads(): ChatThread[] {
   try {
     const raw = localStorage.getItem(CHAT_THREADS_KEY);
@@ -31,6 +34,10 @@ function loadThreads(): ChatThread[] {
   }
 }
 
+/**
+ * Manages the active chat conversation, analyzes user messages for symptoms,
+ * and saves every thread to MongoDB via /api/chats.
+ */
 export function useChat(language = 'en-IN') {
   const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads());
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);

@@ -11,6 +11,7 @@ interface ChatInputProps {
   placeholder?: string;
 }
 
+/** Bottom message bar supporting auto-growing text input, Enter-to-send, and mic voice dictation. */
 export function ChatInput({
   onSend,
   onVoiceToggle,

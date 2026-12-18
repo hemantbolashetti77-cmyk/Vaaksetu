@@ -1,5 +1,7 @@
+/** Urgency categories assigned to every patient symptom check. */
 export type UrgencyLevel = 'low' | 'moderate' | 'high' | 'emergency';
 
+/** Result returned after analyzing a patient's spoken or typed symptoms. */
 export interface TriageAnalysis {
   response: string;
   symptoms: string;
@@ -16,6 +18,8 @@ interface TriageRule {
   hiResponse: string;
 }
 
+// Ordered list of clinical triage rules (most urgent red-flag checks come first).
+// Each rule matches English, Hinglish (Romanized Hindi), and Devanagari Hindi phrases.
 const TRIAGE_RULES: TriageRule[] = [
   {
     keywords: [
@@ -111,10 +115,17 @@ const TRIAGE_RULES: TriageRule[] = [
   },
 ];
 
+/**
+ * Checks the patient's text against our clinical rules and returns:
+ * - an urgency level (low / moderate / high / emergency)
+ * - short symptom tags for the record card
+ * - structured guidance in Hindi or English
+ */
 export function analyzeSymptoms(inputText: string, language = 'en-IN'): TriageAnalysis {
   const normalized = inputText.toLowerCase().trim();
   const isHindi = language.startsWith('hi');
 
+  // Return the first matching high-priority rule
   for (const rule of TRIAGE_RULES) {
     if (rule.keywords.some((kw) => normalized.includes(kw))) {
       return {
@@ -126,6 +137,7 @@ export function analyzeSymptoms(inputText: string, language = 'en-IN'): TriageAn
     }
   }
 
+  // Fallback response when no specific keyword matches
   const snippet = inputText.trim().slice(0, 70);
   return {
     conditionLabel: 'General Health Consultation',

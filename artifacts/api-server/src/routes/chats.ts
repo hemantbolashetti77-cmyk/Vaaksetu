@@ -3,6 +3,7 @@ import { ChatThreadModel } from "../models/ChatThread";
 
 const router: IRouter = Router();
 
+/** GET /api/chats — Returns all saved chat threads sorted by most recently updated. */
 router.get("/", async (_req, res) => {
   try {
     const threads = await ChatThreadModel.find().sort({ updatedAtIso: -1 });
@@ -20,6 +21,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
+/** PUT /api/chats/:threadId — Creates or updates a chat thread and its messages in MongoDB. */
 router.put("/:threadId", async (req, res) => {
   try {
     const { threadId } = req.params;
@@ -33,7 +35,7 @@ router.put("/:threadId", async (req, res) => {
         updatedAtIso: String(updatedAt || new Date().toISOString()),
         messages: Array.isArray(messages) ? messages : [],
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: "after" },
     );
     res.json({
       thread: {
@@ -49,6 +51,7 @@ router.put("/:threadId", async (req, res) => {
   }
 });
 
+/** DELETE /api/chats/:threadId — Permanently removes a chat thread from MongoDB. */
 router.delete("/:threadId", async (req, res) => {
   try {
     await ChatThreadModel.findOneAndDelete({ threadId: req.params.threadId });

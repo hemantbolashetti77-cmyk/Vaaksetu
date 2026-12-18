@@ -5,6 +5,7 @@ import { Menu, X, Plus, ShieldCheck, LogIn, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 
+// Top-level navigation links shown in the fixed header bar
 const navLinks = [
   { label: 'Dashboard', to: '/' },
   { label: 'Voice', to: '/voice' },
@@ -12,6 +13,7 @@ const navLinks = [
   { label: 'Patient Records', to: '/history' },
 ];
 
+/** Fixed top navigation bar with active tab indicator, admin badge, and mobile drawer. */
 export function Navbar() {
   const location = useLocation();
   const { admin, logout } = useAuth();

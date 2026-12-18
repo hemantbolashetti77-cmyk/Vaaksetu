@@ -18,6 +18,7 @@ function SkeletonBase({ className = '', style }: { className?: string; style?: R
   );
 }
 
+/** Shimmering placeholder UI displayed while content is loading. */
 export function SkeletonLoader({ variant = 'text-line', count = 1, className = '' }: SkeletonLoaderProps) {
   const items = Array.from({ length: count });
 

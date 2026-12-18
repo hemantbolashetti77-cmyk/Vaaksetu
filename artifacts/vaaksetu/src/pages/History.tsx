@@ -32,6 +32,7 @@ import { SUPPORTED_LANGUAGES } from '@/utils/speech';
 type FilterType = 'all' | 'week' | 'month';
 type UrgencyFilter = 'all' | UrgencyLevel;
 
+/** Checks whether a record date falls within the last N days (used for Week/Month filters). */
 function isWithinDays(dateStr: string, days: number) {
   const date = new Date(dateStr);
   const cutoff = new Date();
@@ -39,6 +40,7 @@ function isWithinDays(dateStr: string, days: number) {
   return date > cutoff;
 }
 
+/** Displays one patient consultation summary card with View, Download (.txt), and Delete actions. */
 function SessionCard({
   session,
   index,
@@ -180,6 +182,11 @@ function SessionCard({
   );
 }
 
+/**
+ * Patient Records page (/history):
+ * Lists all saved patient consultations from MongoDB with search, urgency/date filters,
+ * and a modal form to add manual patient records directly into MongoDB.
+ */
 export function History() {
   const { sessions, addSession, deleteSession } = useSession();
   const { admin } = useAuth();

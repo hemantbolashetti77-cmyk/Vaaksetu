@@ -6,6 +6,7 @@ export interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
+/** Manages temporary pop-up notifications that automatically disappear after 4 seconds. */
 export function useToast() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 

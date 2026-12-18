@@ -5,8 +5,10 @@ import { hashPin } from "./crypto";
 import { AdminModel } from "../models/Admin";
 import { PatientRecordModel } from "../models/PatientRecord";
 
+// Fallback local MongoDB address used only when MONGODB_URI is not provided
 const DEFAULT_MONGODB_URI = "mongodb://127.0.0.1:27017/vaaksetu";
 
+/** Safely URL-encodes username/password characters (like @, #, :) without double-encoding. */
 function safeEncodeCredential(value: string): string {
   try {
     return encodeURIComponent(decodeURIComponent(value));
@@ -15,6 +17,12 @@ function safeEncodeCredential(value: string): string {
   }
 }
 
+/**
+ * Cleans up a MongoDB URI string:
+ * - Encodes special characters in the username and password
+ * - Removes accidental port numbers from mongodb+srv:// hostnames
+ * - Adds the "/vaaksetu" database name if the URI ends with just "/"
+ */
 function normalizeMongoUri(raw: string): string {
   const trimmed = raw.trim();
   const match = trimmed.match(/^(mongodb(?:\+srv)?:\/\/)(.+)$/);
@@ -43,16 +51,19 @@ function normalizeMongoUri(raw: string): string {
     const hostPart = slashIdx >= 0 ? hostAndDb.slice(0, slashIdx) : hostAndDb;
     const dbPart = slashIdx >= 0 ? hostAndDb.slice(slashIdx) : "/vaaksetu";
     const cleanedHost = hostPart.replace(/:\d+$/, "");
+    // Default to the "vaaksetu" database when no database name is specified in the path
     hostAndDb = `${cleanedHost}${dbPart === "/" ? "/vaaksetu" : dbPart}`;
   }
 
   return `${scheme}${encodedCreds}@${hostAndDb}${query}`;
 }
 
+/** Returns the active MongoDB connection string from .env or falls back to local MongoDB. */
 export function getMongoUri(): string {
   return normalizeMongoUri(process.env.MONGODB_URI || DEFAULT_MONGODB_URI);
 }
 
+/** Inserts a default Admin user and 3 sample PatientRecords the very first time the database is empty. */
 async function seedInitialData(): Promise<void> {
   const adminCount = await AdminModel.countDocuments();
   if (adminCount === 0) {
@@ -132,8 +143,16 @@ async function seedInitialData(): Promise<void> {
   }
 }
 
+/** Connects Mongoose to MongoDB (Atlas or local) and seeds initial sample records if needed. */
 export async function connectMongoDB(): Promise<void> {
+  const rawUri = process.env.MONGODB_URI || "";
+  if (rawUri.includes("<db_password>")) {
+    throw new Error(
+      "MONGODB_URI still contains the <db_password> placeholder. Replace it with your MongoDB Atlas password in artifacts/api-server/.env.",
+    );
+  }
   const uri = getMongoUri();
+  // Some local/sandboxed DNS resolvers fail SRV lookups; switch to public DNS when needed
   if (uri.startsWith("mongodb+srv://")) {
     const servers = dns.getServers();
     if (servers.length === 0 || servers.every((s) => s === "127.0.0.1" || s === "::1")) {
@@ -145,10 +164,12 @@ export async function connectMongoDB(): Promise<void> {
   await seedInitialData();
 }
 
+/** Returns true only when MongoDB is actively connected (readyState === 1). */
 export function isMongoConnected(): boolean {
   return mongoose.connection.readyState === 1;
 }
 
+/** Cleanly closes the MongoDB connection on server shutdown. */
 export async function disconnectMongoDB(): Promise<void> {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();

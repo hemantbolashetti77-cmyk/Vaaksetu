@@ -9,6 +9,7 @@ interface PageWrapperProps {
   noPadding?: boolean;
 }
 
+/** Wraps every page with the Navbar, smooth transition animation, and optional Footer. */
 export function PageWrapper({ children, noFooter = false, noPadding = false }: PageWrapperProps) {
   return (
     <div className="min-h-screen flex flex-col">

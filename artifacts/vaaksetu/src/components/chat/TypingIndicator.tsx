@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
+/** Three bouncing dots shown while Vaaksetu is analyzing symptoms. */
 export function TypingIndicator() {
   return (
     <motion.div

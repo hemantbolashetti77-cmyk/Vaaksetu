@@ -4,6 +4,7 @@ import { hashPin, verifyPin } from "../lib/crypto";
 
 const router: IRouter = Router();
 
+/** Strips out the secret pinHash before sending admin profile details to the browser. */
 function toPublicAdmin(doc: {
   _id: unknown;
   adminId: string;
@@ -27,6 +28,7 @@ function toPublicAdmin(doc: {
   };
 }
 
+/** POST /api/auth/login — Allows an admin to sign in using Admin ID, Email, or Phone + PIN. */
 router.post("/login", async (req, res) => {
   try {
     const identifier = String(req.body?.identifier ?? "").trim();
@@ -36,6 +38,7 @@ router.post("/login", async (req, res) => {
       return;
     }
 
+    // Look up matching admin account in MongoDB
     const lower = identifier.toLowerCase();
     const admin = await AdminModel.findOne({
       $or: [
@@ -60,6 +63,7 @@ router.post("/login", async (req, res) => {
   }
 });
 
+/** POST /api/auth/register — Creates a new clinic administrator account in MongoDB. */
 router.post("/register", async (req, res) => {
   try {
     const fullName = String(req.body?.fullName ?? "").trim();
@@ -76,6 +80,7 @@ router.post("/register", async (req, res) => {
       return;
     }
 
+    // Prevent duplicate Admin ID or Email registrations
     const existing = await AdminModel.findOne({
       $or: [{ adminId }, { email }],
     });
@@ -84,6 +89,7 @@ router.post("/register", async (req, res) => {
       return;
     }
 
+    // Store the admin with a salted scrypt hash of their PIN
     const created = await AdminModel.create({
       adminId,
       fullName,
