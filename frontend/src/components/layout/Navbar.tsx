@@ -1,169 +1,238 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, Plus, ShieldCheck, LogIn, LogOut } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, X, LogIn, LogOut, Bell, Languages, WifiOff, RefreshCw, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { useOffline } from '@/context/OfflineContext';
+import api from '@/services/api';
 
-// Top-level navigation links shown in the fixed header bar
-const navLinks = [
-  { label: 'Dashboard', to: '/' },
-  { label: 'Voice', to: '/voice' },
-  { label: 'Chat', to: '/chat' },
-  { label: 'Patient Records', to: '/history' },
-];
-
-/** Fixed top navigation bar with active tab indicator, admin badge, and mobile drawer. */
 export function Navbar() {
   const location = useLocation();
-  const { admin, logout } = useAuth();
-  const [scrolled, setScrolled] = useState(false);
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const { language, toggleLanguage, t } = useLanguage();
+  const { isOnline, queue, syncing, syncNow, lastSyncMessage } = useOffline();
   const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', onScroll);
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!user || !isOnline) {
+      setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    api
+      .get<{ unreadCount: number }>('/notifications')
+      .then((res) => {
+        if (active) setUnreadCount(res.data?.unreadCount ?? 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [user, isOnline, location.pathname]);
+
+  const isPatient = user?.role === 'patient';
+  const isAdmin = user?.role === 'admin' || user?.role === 'supervisor';
+
+  const navLinks = isPatient
+    ? [
+        { label: language === 'kn' ? 'ನನ್ನ ಆರೋಗ್ಯ' : 'My Health', to: '/my-health' },
+        { label: language === 'kn' ? 'ಸೂಚನೆಗಳು' : 'Reminders', to: '/notifications' },
+      ]
+    : user
+      ? [
+          { label: language === 'kn' ? 'ಮುಖಪುಟ' : 'Dashboard', to: '/dashboard' },
+          { label: language === 'kn' ? 'ಕುಟುಂಬ ನೋಂದಣಿ' : 'Register Family', to: '/households' },
+          { label: language === 'kn' ? 'ಗರ್ಭಿಣಿಯರು' : 'Pregnant Women', to: '/pregnancies' },
+          { label: language === 'kn' ? 'ಮಕ್ಕಳ ಲಸಿಕೆ' : 'Child Vaccination', to: '/immunizations' },
+          { label: language === 'kn' ? 'ಮನೆ ಭೇಟಿ' : 'Home Visits', to: '/visits' },
+          { label: language === 'kn' ? 'ರೋಗಿ ದಾಖಲೆ' : 'Patient Records', to: '/members' },
+          { label: language === 'kn' ? 'ವರದಿಗಳು' : 'Reports', to: '/reports' },
+          ...(isAdmin ? [{ label: language === 'kn' ? 'ಆಶಾ ತಂಡ' : 'ASHA Team', to: '/users' }] : []),
+        ]
+      : [];
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
   return (
-    <nav
-      className={`fixed top-0 left-0 right-0 z-40 bg-white/90 backdrop-blur-sm border-b border-[#D3D1C7] transition-shadow duration-200 ${
-        scrolled ? 'shadow-sm' : ''
-      }`}
-    >
+    <nav className="fixed top-0 left-0 right-0 z-40 bg-white border-b border-[#D3D1C7]">
+      {(!isOnline || queue.length > 0 || lastSyncMessage) && (
+        <div
+          className={`px-4 py-1.5 text-xs flex items-center justify-center gap-3 font-medium ${
+            !isOnline ? 'bg-[#FAEEDA] text-[#854F0B]' : queue.length > 0 ? 'bg-[#FAECE7] text-[#993C1D]' : 'bg-[#E8F5E9] text-[#2D6A4F]'
+          }`}
+        >
+          {!isOnline && (
+            <span className="inline-flex items-center gap-1">
+              <WifiOff size={13} /> Offline — {queue.length} saved locally
+            </span>
+          )}
+          {isOnline && queue.length > 0 && (
+            <>
+              <span>{queue.length} record(s) waiting to save</span>
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                disabled={syncing}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#D85A30] text-white"
+              >
+                <RefreshCw size={11} className={syncing ? 'animate-spin' : ''} />
+                {syncing ? 'Syncing...' : 'Sync Now'}
+              </button>
+            </>
+          )}
+          {isOnline && queue.length === 0 && lastSyncMessage && <span>{lastSyncMessage}</span>}
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <Link to="/" className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D85A30] rounded-lg px-1">
-            <span className="text-2xl font-bold text-[#D85A30]">V</span>
-            <span className="text-lg font-semibold text-[#2C2C2A]">Vaaksetu</span>
+        <div className="flex items-center justify-between h-16 gap-3">
+          <Link to={user ? (isPatient ? '/my-health' : '/dashboard') : '/'} className="flex items-center gap-2.5 flex-shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-[#D85A30] text-white font-bold text-xl flex items-center justify-center">
+              V
+            </span>
+            <span className="text-xl font-bold text-[#2C2C2A] whitespace-nowrap">{t('brandName')}</span>
           </Link>
 
-          <div className="hidden md:flex items-center gap-1 relative">
-            {navLinks.map(link => {
-              const isActive = location.pathname === link.to || (link.to !== '/' && location.pathname.startsWith(link.to));
+          <div className="hidden lg:flex items-center gap-1">
+            {navLinks.map((link) => {
+              const isActive = location.pathname.startsWith(link.to);
               return (
                 <Link
                   key={link.to}
                   to={link.to}
-                  className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D85A30] ${
-                    isActive ? 'text-[#D85A30]' : 'text-[#5F5E5A] hover:text-[#2C2C2A] hover:bg-[#F1EFE8]'
+                  className={`px-3 py-2 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#FFF5EE] text-[#D85A30] font-semibold'
+                      : 'text-[#5F5E5A] hover:text-[#2C2C2A] hover:bg-[#F1EFE8]'
                   }`}
                 >
                   {link.label}
-                  {isActive && (
-                    <motion.span
-                      layoutId="nav-indicator"
-                      className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#D85A30] rounded-full"
-                    />
-                  )}
                 </Link>
               );
             })}
           </div>
 
-          <div className="hidden md:flex items-center gap-2.5">
-            {admin ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/login"
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF5EE] border border-[#F5C4B3] text-xs font-medium text-[#2C2C2A] hover:border-[#D85A30] transition-colors"
-                  title={`${admin.fullName} (${admin.adminId}) — ${admin.location}`}
-                >
-                  <ShieldCheck size={14} className="text-[#D85A30]" />
-                  <span>{admin.fullName}</span>
-                  <span className="text-[#D85A30] font-mono hidden lg:inline">· {admin.adminId}</span>
-                </Link>
-                <button
-                  onClick={logout}
-                  aria-label="Sign out admin"
-                  title="Sign out"
-                  className="p-2 rounded-lg text-[#5F5E5A] hover:text-[#993C1D] hover:bg-[#FAECE7] transition-colors"
-                >
+          <div className="hidden lg:flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] text-sm font-medium text-[#2C2C2A] hover:border-[#D85A30]"
+              title="Switch English / ಕನ್ನಡ"
+            >
+              <Languages size={15} className="text-[#D85A30]" />
+              {language === 'en' ? 'ಕನ್ನಡ' : 'English'}
+            </button>
+
+            {user ? (
+              <>
+                {!isPatient && (
+                  <Link
+                    to="/notifications"
+                    className="relative p-2.5 rounded-xl border border-[#D3D1C7] bg-white text-[#5F5E5A] hover:text-[#D85A30]"
+                    title="Reminders"
+                  >
+                    <Bell size={17} />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#993C1D] text-white text-[10px] font-bold flex items-center justify-center">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </Link>
+                )}
+                {isAdmin && (
+                  <Link
+                    to="/admin-settings"
+                    className="p-2.5 rounded-xl border border-[#D3D1C7] bg-white text-[#5F5E5A] hover:text-[#D85A30]"
+                    title="Admin Settings"
+                  >
+                    <Settings size={17} />
+                  </Link>
+                )}
+                <Button variant="ghost" size="sm" onClick={handleLogout} className="gap-1.5 text-sm">
                   <LogOut size={16} />
-                </button>
-              </div>
+                  {t('signOut')}
+                </Button>
+              </>
             ) : (
               <Link to="/login">
-                <Button variant="secondary" size="sm">
-                  <LogIn size={15} />
-                  Admin Login
+                <Button variant="primary" size="sm" className="gap-1.5">
+                  <LogIn size={16} />
+                  {t('signIn')}
                 </Button>
               </Link>
             )}
-
-            <Link to="/voice">
-              <Button variant="primary" size="sm">
-                <Plus size={16} />
-                New Session
-              </Button>
-            </Link>
           </div>
 
-          <button
-            className="md:hidden p-2 rounded-lg text-[#5F5E5A] hover:bg-[#F1EFE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D85A30]"
-            onClick={() => setMenuOpen(v => !v)}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-          >
-            {menuOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
+          <div className="lg:hidden flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="px-2.5 py-1.5 rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] text-xs font-semibold text-[#2C2C2A]"
+            >
+              {language === 'en' ? 'ಕನ್ನಡ' : 'EN'}
+            </button>
+            <button
+              className="p-2 rounded-xl text-[#2C2C2A] hover:bg-[#F1EFE8]"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Toggle menu"
+            >
+              {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          </div>
         </div>
       </div>
 
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="md:hidden overflow-hidden border-t border-[#D3D1C7] bg-white"
-          >
-            <div className="px-4 py-4 space-y-1">
-              {navLinks.map(link => {
-                const isActive = location.pathname === link.to;
-                return (
-                  <Link
-                    key={link.to}
-                    to={link.to}
-                    className={`block px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-[#FFF5EE] text-[#D85A30]'
-                        : 'text-[#5F5E5A] hover:bg-[#F1EFE8] hover:text-[#2C2C2A]'
-                    }`}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
+      {menuOpen && (
+        <div className="lg:hidden border-t border-[#D3D1C7] bg-white px-4 py-3 space-y-1.5">
+          {navLinks.map((link) => {
+            const isActive = location.pathname.startsWith(link.to);
+            return (
               <Link
-                to="/login"
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-[#5F5E5A] hover:bg-[#F1EFE8] hover:text-[#2C2C2A]"
+                key={link.to}
+                to={link.to}
+                className={`block px-4 py-3 rounded-xl text-base font-medium ${
+                  isActive ? 'bg-[#FFF5EE] text-[#D85A30]' : 'text-[#2C2C2A] hover:bg-[#F1EFE8]'
+                }`}
               >
-                <ShieldCheck size={16} className="text-[#D85A30]" />
-                {admin ? `${admin.fullName} (${admin.adminId})` : 'Admin Login'}
+                {link.label}
               </Link>
-              <div className="pt-2 flex gap-2">
-                <Link to="/voice" className="flex-1">
-                  <Button variant="primary" className="w-full justify-center">
-                    <Plus size={16} />
-                    New Session
-                  </Button>
-                </Link>
-                {admin && (
-                  <Button variant="ghost" onClick={logout}>
-                    <LogOut size={16} />
-                  </Button>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            );
+          })}
+          {user && !isPatient && (
+            <Link to="/notifications" className="block px-4 py-3 rounded-xl text-base font-medium text-[#2C2C2A] hover:bg-[#F1EFE8]">
+              Reminders ({unreadCount})
+            </Link>
+          )}
+          {user && isAdmin && (
+            <Link to="/admin-settings" className="block px-4 py-3 rounded-xl text-base font-medium text-[#2C2C2A] hover:bg-[#F1EFE8]">
+              Admin Settings
+            </Link>
+          )}
+          <div className="pt-2">
+            {user ? (
+              <Button variant="secondary" className="w-full justify-center py-3 text-base" onClick={handleLogout}>
+                <LogOut size={18} /> {t('signOut')}
+              </Button>
+            ) : (
+              <Link to="/login" className="block">
+                <Button variant="primary" className="w-full justify-center py-3 text-base">
+                  <LogIn size={18} /> {t('signIn')}
+                </Button>
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
     </nav>
   );
 }

@@ -12,6 +12,8 @@ const badgeVariants = cva(
           "border-[#F5C4B3] bg-[#FFF5EE] text-[#D85A30]",
         amber:
           "border-[#FAC775] bg-[#FAEEDA] text-[#BA7517]",
+        green:
+          "border-[#2D6A4F]/30 bg-[#E8F5E9] text-[#2D6A4F]",
         gray:
           "border-[#D3D1C7] bg-[#F1EFE8] text-[#5F5E5A]",
         default:

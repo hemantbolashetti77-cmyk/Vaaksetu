@@ -1,33 +1,40 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Home } from 'lucide-react';
+import { Home, ArrowLeft } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
-/** 404 fallback page shown when a user visits an unknown route. */
 export function NotFound() {
   return (
     <PageWrapper>
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <div className="text-8xl font-bold text-[#F5C4B3] mb-4" aria-hidden="true">404</div>
-          <h1 className="text-2xl font-semibold text-[#2C2C2A] mb-2">Page not found</h1>
-          <p className="text-[#5F5E5A] mb-8 max-w-xs">
-            The page you're looking for doesn't exist or has been moved.
+      <div className="max-w-lg mx-auto px-4 py-20">
+        <Card hoverable={false} className="p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#FFF5EE] text-[#D85A30] flex items-center justify-center mx-auto text-2xl font-bold">
+            404
+          </div>
+          <h1 className="text-2xl font-bold text-[#2C2C2A]">Page Not Found</h1>
+          <p className="text-sm text-[#5F5E5A]">
+            The ASHA HealthTrack page you requested could not be found or has moved.
           </p>
-          <Link to="/">
-            <Button variant="primary">
-              <Home size={16} />
-              Back to Dashboard
-            </Button>
-          </Link>
-        </motion.div>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <Link to="/">
+              <Button variant="secondary" className="gap-1.5">
+                <Home className="w-4 h-4" />
+                Home
+              </Button>
+            </Link>
+            <Link to="/dashboard">
+              <Button variant="primary" className="gap-1.5">
+                <ArrowLeft className="w-4 h-4" />
+                Dashboard
+              </Button>
+            </Link>
+          </div>
+        </Card>
       </div>
     </PageWrapper>
   );
 }
+
+export default NotFound;

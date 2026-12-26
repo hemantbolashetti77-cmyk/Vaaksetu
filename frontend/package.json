@@ -48,6 +48,8 @@
     "framer-motion": "^12.23.24",
     "howler": "^2.2.4",
     "input-otp": "^1.4.2",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.545.0",
     "next-themes": "^0.4.6",
     "react": "19.1.0",
@@ -64,6 +66,7 @@
     "vaul": "^1.1.2",
     "wavesurfer.js": "^7.12.5",
     "wouter": "^3.3.5",
+    "xlsx": "^0.18.5",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -78,6 +81,9 @@
     "vite": "^7.3.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild", "@tailwindcss/oxide"]
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@tailwindcss/oxide"
+    ]
   }
 }

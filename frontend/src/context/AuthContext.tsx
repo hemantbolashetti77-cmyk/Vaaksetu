@@ -1,145 +1,132 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import api from '@/services/api';
 
-/** Details of the currently signed-in clinic administrator. */
-export interface AdminUser {
+export type UserRole = 'admin' | 'asha' | 'supervisor' | 'patient';
+
+export interface AuthUser {
   id: string;
-  adminId: string;
+  userCode: string;
   fullName: string;
   email: string;
   phone: string;
-  department: string;
-  location: string;
-  preferredLanguage: string;
-  loggedInAt: string;
+  role: UserRole;
+  assignedVillages: string[];
+  assignedSupervisorId?: string;
+  linkedMemberId?: string;
+  preferredLanguage?: 'en' | 'kn';
+  isActive: boolean;
+  lastLoginAt?: string;
 }
 
 interface AuthContextType {
-  admin: AdminUser | null;
+  user: AuthUser | null;
+  token: string | null;
+  loading: boolean;
   isAuthenticated: boolean;
-  login: (identifier: string, pin: string) => Promise<{ ok: boolean; error?: string }>;
-  register: (input: {
-    fullName: string;
-    adminId: string;
-    email: string;
-    phone: string;
-    department: string;
-    location: string;
-    preferredLanguage: string;
-    pin: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  loginDemoAdmin: () => Promise<void>;
+  login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithPhone: (phone: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
-  updatePreferredLanguage: (lang: string) => void;
+  refreshProfile: () => Promise<void>;
 }
 
-// Key used to remember the signed-in admin across browser refreshes
-const ACTIVE_ADMIN_KEY = 'vaaksetu_active_admin_v1';
-
-// Offline fallback profile if the user clicks "Demo Sign-In" when the backend is offline
-const demoAdminFallback: AdminUser = {
-  id: 'admin-demo-1',
-  adminId: 'ADM-1024',
-  fullName: 'Dr. Sunita Sharma',
-  email: 'admin@vaaksetu.health',
-  phone: '9876543210',
-  department: 'Primary Triage & Telehealth',
-  location: 'Central Health Hub',
-  preferredLanguage: 'en-IN',
-  loggedInAt: new Date().toISOString(),
-};
-
-/** Reads the previously signed-in admin from localStorage, if available. */
-function loadActiveAdmin(): AdminUser | null {
-  try {
-    const raw = localStorage.getItem(ACTIVE_ADMIN_KEY);
-    return raw ? (JSON.parse(raw) as AdminUser) : null;
-  } catch {
-    return null;
-  }
-}
+const TOKEN_KEY = 'asha_ht_token';
+const USER_KEY = 'asha_ht_user';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-/** Provides admin sign-in, registration, and logout state to the entire app. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [admin, setAdmin] = useState<AdminUser | null>(() => loadActiveAdmin());
-
-  // Keep localStorage in sync whenever the logged-in admin changes
-  useEffect(() => {
-    if (admin) {
-      localStorage.setItem(ACTIVE_ADMIN_KEY, JSON.stringify(admin));
-    } else {
-      localStorage.removeItem(ACTIVE_ADMIN_KEY);
-    }
-  }, [admin]);
-
-  // Verify credentials against POST /api/auth/login (stored in MongoDB)
-  const login = useCallback(async (identifier: string, pin: string) => {
+  // Remove any legacy persisted localStorage session so closing the browser always requires fresh sign-in
+  const [token, setToken] = useState<string | null>(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    return sessionStorage.getItem(TOKEN_KEY);
+  });
+  const [user, setUser] = useState<AuthUser | null>(() => {
     try {
-      const res = await api.post<{ admin: AdminUser }>('/auth/login', { identifier, pin });
-      setAdmin(res.data.admin);
+      const raw = sessionStorage.getItem(USER_KEY);
+      return raw ? (JSON.parse(raw) as AuthUser) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [loading, setLoading] = useState<boolean>(Boolean(sessionStorage.getItem(TOKEN_KEY)));
+
+  const refreshProfile = useCallback(async () => {
+    const activeToken = sessionStorage.getItem(TOKEN_KEY);
+    if (!activeToken) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const res = await api.get<{ user: AuthUser }>('/auth/me');
+      setUser(res.data.user);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
+    } catch {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(USER_KEY);
+      setToken(null);
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProfile();
+  }, [refreshProfile]);
+
+  const login = useCallback(async (identifier: string, password: string) => {
+    try {
+      const res = await api.post<{ token: string; user: AuthUser }>('/auth/login', { identifier, password });
+      sessionStorage.setItem(TOKEN_KEY, res.data.token);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
+      setToken(res.data.token);
+      setUser(res.data.user);
       return { ok: true };
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Admin login failed. Please verify your credentials.';
+        'Sign in failed. Please check your User Code / Email and password.';
       return { ok: false, error: message };
     }
   }, []);
 
-  // Create a new admin in MongoDB via POST /api/auth/register
-  const register = useCallback(
-    async (input: {
-      fullName: string;
-      adminId: string;
-      email: string;
-      phone: string;
-      department: string;
-      location: string;
-      preferredLanguage: string;
-      pin: string;
-    }) => {
-      try {
-        const res = await api.post<{ admin: AdminUser }>('/auth/register', input);
-        setAdmin(res.data.admin);
-        return { ok: true };
-      } catch (err: unknown) {
-        const message =
-          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-          'Admin registration failed.';
-        return { ok: false, error: message };
-      }
-    },
-    [],
-  );
-
-  // One-click sign-in using the seeded default admin (ADM-1024 / PIN 1234)
-  const loginDemoAdmin = useCallback(async () => {
-    const res = await login('ADM-1024', '1234');
-    if (!res.ok) {
-      setAdmin({ ...demoAdminFallback, loggedInAt: new Date().toISOString() });
+  const loginWithPhone = useCallback(async (phone: string) => {
+    try {
+      const res = await api.post<{ token: string; user: AuthUser }>('/auth/patient-phone', { phone });
+      sessionStorage.setItem(TOKEN_KEY, res.data.token);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
+      setToken(res.data.token);
+      setUser(res.data.user);
+      return { ok: true };
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Could not find a patient or family record with this phone number.';
+      return { ok: false, error: message };
     }
-  }, [login]);
-
-  const logout = useCallback(() => {
-    setAdmin(null);
   }, []);
 
-  const updatePreferredLanguage = useCallback((lang: string) => {
-    setAdmin((prev) => (prev ? { ...prev, preferredLanguage: lang } : prev));
+  const logout = useCallback(() => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    setToken(null);
+    setUser(null);
   }, []);
 
   return (
     <AuthContext.Provider
       value={{
-        admin,
-        isAuthenticated: Boolean(admin),
+        user,
+        token,
+        loading,
+        isAuthenticated: Boolean(token && user),
         login,
-        register,
-        loginDemoAdmin,
+        loginWithPhone,
         logout,
-        updatePreferredLanguage,
+        refreshProfile,
       }}
     >
       {children}
@@ -147,7 +134,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Custom hook so any page/component can access the logged-in admin. */
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
