@@ -1,15 +1,50 @@
 import { Router, type IRouter } from "express";
-import healthRouter from "./health";
+import adminRouter from "./admin";
 import authRouter from "./auth";
-import sessionsRouter from "./sessions";
-import chatsRouter from "./chats";
+import complaintsRouter from "./complaints";
+import dashboardRouter from "./dashboard";
+import followUpsRouter from "./followUps";
+import growthRouter from "./growth";
+import healthRouter from "./health";
+import healthRecordsRouter from "./healthRecords";
+import householdsRouter from "./households";
+import immunizationsRouter from "./immunizations";
+import medicinesRouter from "./medicines";
+import membersRouter from "./members";
+import notificationsRouter from "./notifications";
+import patientPortalRouter from "./patientPortal";
+import postnatalRouter from "./postnatal";
+import pregnanciesRouter from "./pregnancies";
+import referralsRouter from "./referrals";
+import reportsRouter from "./reports";
+import rulesRouter from "./rules";
+import usersRouter from "./users";
+import villagesRouter from "./villages";
+import visitsRouter from "./visits";
 
-// Combine all API feature routers under /api
 const router: IRouter = Router();
 
-router.use(healthRouter);             // GET /api/healthz
-router.use("/auth", authRouter);      // POST /api/auth/login, /api/auth/register
-router.use("/sessions", sessionsRouter); // Patient consultation records CRUD
-router.use("/chats", chatsRouter);    // Chat conversation threads CRUD
+router.use(healthRouter);
+router.use("/auth", authRouter);
+router.use("/users", usersRouter);
+router.use("/dashboard", dashboardRouter);
+router.use("/households", householdsRouter);
+router.use("/members", membersRouter);
+router.use("/pregnancies", pregnanciesRouter);
+router.use("/immunizations", immunizationsRouter);
+router.use("/health-records", healthRecordsRouter);
+router.use("/visits", visitsRouter);
+router.use("/referrals", referralsRouter);
+router.use("/follow-ups", followUpsRouter);
+router.use("/notifications", notificationsRouter);
+router.use("/reports", reportsRouter);
+router.use("/villages", villagesRouter);
+router.use("/rules", rulesRouter);
+router.use("/medicines", medicinesRouter);
+router.use("/complaints", complaintsRouter);
+router.use("/growth", growthRouter);
+router.use("/postnatal", postnatalRouter);
+router.use("/patient-portal", patientPortalRouter);
+router.use("/admin", adminRouter);
 
 export default router;

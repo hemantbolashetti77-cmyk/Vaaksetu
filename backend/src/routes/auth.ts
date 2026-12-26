@@ -1,129 +1,190 @@
-// Express Router lets us define /api/auth endpoints in their own file
 import { Router, type IRouter } from "express";
-// AdminModel reads and writes clinic administrator accounts in MongoDB
-import { AdminModel } from "../models/Admin";
-// Helpers to securely hash and check login PINs
-import { hashPin, verifyPin } from "../lib/crypto";
+import { hashPassword, signAuthToken, verifyPassword } from "../lib/auth";
+import { generateRecordCode, logActivity } from "../lib/automation";
+import { requireAuth } from "../middleware/auth";
+import { FamilyMemberModel } from "../models/FamilyMember";
+import { HouseholdModel } from "../models/Household";
+import { UserModel, type IUser } from "../models/User";
 
-// Create a router for authentication routes
 const router: IRouter = Router();
 
-/**
- * Removes the secret password hash (pinHash) before sending admin info to the browser.
- * Never send hashed or plain passwords back in API responses.
- */
-function toPublicAdmin(doc: {
-  _id: unknown;
-  adminId: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  department: string;
-  location: string;
-  preferredLanguage: string;
-}) {
+export function toPublicUser(user: IUser) {
   return {
-    id: String(doc._id),
-    adminId: doc.adminId,
-    fullName: doc.fullName,
-    email: doc.email,
-    phone: doc.phone,
-    department: doc.department,
-    location: doc.location,
-    preferredLanguage: doc.preferredLanguage,
-    loggedInAt: new Date().toISOString(),
+    id: String(user._id),
+    userCode: user.userCode,
+    fullName: user.fullName,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    assignedVillages: user.assignedVillages,
+    assignedSupervisorId: user.assignedSupervisorId ? String(user.assignedSupervisorId) : undefined,
+    linkedMemberId: user.linkedMemberId ? String(user.linkedMemberId) : undefined,
+    preferredLanguage: user.preferredLanguage || "en",
+    isActive: user.isActive,
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
   };
 }
 
-/**
- * POST /api/auth/login
- * Signs in a clinic admin using their Admin ID, Email, or Phone + PIN.
- */
 router.post("/login", async (req, res) => {
   try {
-    // Read and clean up the login inputs from the request body
     const identifier = String(req.body?.identifier ?? "").trim();
-    const pin = String(req.body?.pin ?? "").trim();
-    if (!identifier || !pin) {
-      res.status(400).json({ error: "Identifier and password/PIN are required" });
+    const password = String(req.body?.password ?? "");
+
+    if (!identifier || !password) {
+      res.status(400).json({ error: "User ID/Email and password are required." });
       return;
     }
 
-    // Search MongoDB by Admin ID (uppercase), Email (lowercase), or Phone
-    const lower = identifier.toLowerCase();
-    const admin = await AdminModel.findOne({
-      $or: [
-        { adminId: identifier.toUpperCase() },
-        { email: lower },
-        { phone: identifier },
-      ],
+    const user = await UserModel.findOne({
+      $or: [{ userCode: identifier.toUpperCase() }, { email: identifier.toLowerCase() }],
     });
 
-    // If no matching user exists, return HTTP 401 (Unauthorized)
-    if (!admin) {
-      res.status(401).json({ error: "Admin ID, Email, or Phone not found." });
+    if (!user) {
+      res.status(401).json({ error: "Account not found." });
       return;
     }
-    // Check if the entered PIN matches the stored scrypt hash
-    if (!verifyPin(pin, admin.pinHash)) {
-      res.status(401).json({ error: "Incorrect password/PIN. Please verify and try again." });
+    if (!user.isActive) {
+      res.status(403).json({ error: "This account is deactivated. Please contact your Administrator." });
       return;
     }
 
-    // Login succeeded: send safe admin details back to the frontend
-    res.json({ admin: toPublicAdmin(admin) });
+    const valid = await verifyPassword(password, user.passwordHash);
+    if (!valid) {
+      res.status(401).json({ error: "Incorrect password. Please try again." });
+      return;
+    }
+
+    user.lastLoginAt = new Date();
+    await user.save();
+
+    const token = signAuthToken({
+      sub: String(user._id),
+      role: user.role,
+      userCode: user.userCode,
+      fullName: user.fullName,
+    });
+
+    await logActivity(user, "LOGIN", "User", user.userCode, `${user.fullName} (${user.role}) signed in.`);
+    res.json({ token, user: toPublicUser(user) });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Login failed" });
   }
 });
 
 /**
- * POST /api/auth/register
- * Creates a brand-new clinic administrator account in MongoDB.
+ * Passwordless Patient / Family Member sign-in using their registered mobile number.
+ * Matches active FamilyMember.contactNumber or Household.contactNumber.
  */
-router.post("/register", async (req, res) => {
+router.post("/patient-phone", async (req, res) => {
   try {
-    // Extract and normalize all registration fields
-    const fullName = String(req.body?.fullName ?? "").trim();
-    const adminId = String(req.body?.adminId ?? "").trim().toUpperCase();
-    const email = String(req.body?.email ?? "").trim().toLowerCase();
-    const phone = String(req.body?.phone ?? "N/A").trim();
-    const department = String(req.body?.department ?? "Clinical Operations").trim();
-    const location = String(req.body?.location ?? "Central Health Hub").trim();
-    const preferredLanguage = String(req.body?.preferredLanguage ?? "en-IN").trim();
-    const pin = String(req.body?.pin ?? "").trim();
-
-    // Validate required fields and ensure PIN has at least 4 characters
-    if (!fullName || !adminId || !email || pin.length < 4) {
-      res.status(400).json({ error: "Full name, Admin ID, email, and 4+ char PIN are required." });
+    const rawPhone = String(req.body?.phone ?? "").trim();
+    const digits = rawPhone.replace(/\D/g, "");
+    if (digits.length < 8) {
+      res.status(400).json({ error: "Please enter a valid registered mobile number (at least 8 digits)." });
       return;
     }
 
-    // Check if another admin already uses the same Admin ID or Email
-    const existing = await AdminModel.findOne({
-      $or: [{ adminId }, { email }],
-    });
-    if (existing) {
-      res.status(409).json({ error: "An admin account with this Admin ID or Email already exists." });
+    const tail = digits.length >= 10 ? digits.slice(-10) : digits;
+    const phoneRegex = new RegExp(`${tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+
+    // 1. Match directly by FamilyMember.contactNumber
+    let members = await FamilyMemberModel.find({
+      isActive: true,
+      contactNumber: phoneRegex,
+    }).sort({ createdAt: 1 });
+
+    // 2. Fallback: match by Household.contactNumber and load its active members
+    if (members.length === 0) {
+      const households = await HouseholdModel.find({
+        status: { $ne: "inactive" },
+        contactNumber: phoneRegex,
+      }).select("_id");
+      if (households.length > 0) {
+        members = await FamilyMemberModel.find({
+          householdId: { $in: households.map((h) => h._id) },
+          isActive: true,
+        }).sort({ createdAt: 1 });
+      }
+    }
+
+    if (members.length === 0) {
+      res.status(404).json({
+        error: "No patient or family record found with this phone number. Please ask your ASHA worker to register your mobile number.",
+      });
       return;
     }
 
-    // Create the new admin document with a salted scrypt hash of the PIN
-    const created = await AdminModel.create({
-      adminId,
-      fullName,
-      email,
-      phone,
-      department,
-      location,
-      preferredLanguage,
-      pinHash: hashPin(pin),
+    // Prefer a pregnant/special-care member as default landing profile if multiple share the family phone
+    const primaryMember =
+      members.find((m) => m.specialCareRequirement === "Pregnant") ||
+      members.find((m) => m.specialCareRequirement !== "None") ||
+      members[0];
+
+    let user = await UserModel.findOne({
+      role: "patient",
+      linkedMemberId: { $in: members.map((m) => m._id) },
     });
 
-    // Return HTTP 201 (Created) with the new admin profile
-    res.status(201).json({ admin: toPublicAdmin(created) });
+    if (!user) {
+      const userCode = generateRecordCode("PAT");
+      const randomSecret = await hashPassword(`${userCode}-${Date.now()}-${Math.random()}`);
+      user = await UserModel.create({
+        userCode,
+        fullName: primaryMember.fullName,
+        email: `${userCode.toLowerCase()}@patient.vaaksetu.local`,
+        phone: tail,
+        passwordHash: randomSecret,
+        role: "patient",
+        linkedMemberId: primaryMember._id,
+        preferredLanguage: "en",
+        isActive: true,
+      });
+    } else if (!user.isActive) {
+      res.status(403).json({ error: "This patient account is deactivated. Please contact your ASHA worker or Health Supervisor." });
+      return;
+    }
+
+    user.lastLoginAt = new Date();
+    await user.save();
+
+    const token = signAuthToken({
+      sub: String(user._id),
+      role: "patient",
+      userCode: user.userCode,
+      fullName: user.fullName,
+    });
+
+    await logActivity(user, "PATIENT_PHONE_LOGIN", "User", user.userCode, `${primaryMember.fullName} signed in via registered phone (${tail}).`);
+    res.json({ token, user: toPublicUser(user) });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Registration failed" });
+    res.status(500).json({ error: err instanceof Error ? err.message : "Phone sign-in failed" });
+  }
+});
+
+router.get("/me", requireAuth, (req, res) => {
+  res.json({ user: toPublicUser(req.currentUser!) });
+});
+
+router.post("/change-password", requireAuth, async (req, res) => {
+  try {
+    const currentPassword = String(req.body?.currentPassword ?? "");
+    const newPassword = String(req.body?.newPassword ?? "");
+    if (!currentPassword || newPassword.length < 6) {
+      res.status(400).json({ error: "Current password and a 6+ character new password are required." });
+      return;
+    }
+    const user = req.currentUser!;
+    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+      res.status(401).json({ error: "Current password is incorrect." });
+      return;
+    }
+    user.passwordHash = await hashPassword(newPassword);
+    await user.save();
+    await logActivity(user, "PASSWORD_CHANGED", "User", user.userCode, `${user.fullName} updated their password.`);
+    res.json({ message: "Password updated successfully." });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to change password" });
   }
 });
 
