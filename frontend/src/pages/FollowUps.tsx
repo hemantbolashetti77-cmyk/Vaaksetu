@@ -14,6 +14,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
@@ -320,12 +321,11 @@ export function FollowUps() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Due Date *</label>
-                <input
-                  type="date"
+                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Due Date (DD/MM/YYYY) *</label>
+                <IndianDateInput
                   required
                   value={form.dueDate}
-                  onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                  onChange={(val) => setForm({ ...form, dueDate: val })}
                   className="w-full rounded-xl bg-[#F1EFE8] border border-[#D3D1C7] px-3.5 py-2.5 text-sm"
                 />
               </div>
@@ -454,7 +454,7 @@ export function FollowUps() {
           <Card hoverable={false} className="p-6">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold text-[#2C2C2A]">
-                {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                {calendarMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
               </h2>
               <div className="flex items-center gap-2">
                 <Button

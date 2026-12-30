@@ -106,7 +106,7 @@ router.get("/", async (req, res) => {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       monthLabels.push({
         key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
-        label: d.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+        label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }),
       });
     }
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);

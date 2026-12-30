@@ -4,6 +4,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useAuth } from '@/context/AuthContext';
 import { useOffline } from '@/context/OfflineContext';
 import api from '@/services/api';
@@ -160,16 +161,16 @@ export function Medicines() {
                 <input type="number" min="1" required value={form.quantityGiven} onChange={(e) => setForm({ ...form, quantityGiven: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div>
-                <label className="block text-xs text-[#5F5E5A] mb-1">Date Given *</label>
-                <input type="date" required value={form.distributedDate} onChange={(e) => setForm({ ...form, distributedDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+                <label className="block text-xs text-[#5F5E5A] mb-1">Date Given (DD/MM/YYYY) *</label>
+                <IndianDateInput required value={form.distributedDate} onChange={(val) => setForm({ ...form, distributedDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div>
                 <label className="block text-xs text-[#5F5E5A] mb-1">Authorised Prescription / PHC Ref</label>
                 <input placeholder="e.g. PHC MO Dr. Rao" required={selectedMed?.requiresPrescriptionRef} value={form.prescribedByRef} onChange={(e) => setForm({ ...form, prescribedByRef: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div>
-                <label className="block text-xs text-[#5F5E5A] mb-1">Next Follow-Up Date</label>
-                <input type="date" value={form.nextFollowUpDate} onChange={(e) => setForm({ ...form, nextFollowUpDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+                <label className="block text-xs text-[#5F5E5A] mb-1">Next Follow-Up Date (DD/MM/YYYY)</label>
+                <IndianDateInput value={form.nextFollowUpDate} onChange={(val) => setForm({ ...form, nextFollowUpDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs text-[#5F5E5A] mb-1">Notes</label>

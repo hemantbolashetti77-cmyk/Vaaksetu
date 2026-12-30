@@ -4,6 +4,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
 
@@ -141,7 +142,7 @@ export function Postnatal() {
               </div>
               <div>
                 <label className="block text-xs text-[#5F5E5A] mb-1">Delivery Date *</label>
-                <input type="date" required value={form.deliveryDate} onChange={(e) => setForm({ ...form, deliveryDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+                <IndianDateInput required value={form.deliveryDate} onChange={(val) => setForm({ ...form, deliveryDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div>
                 <label className="block text-xs text-[#5F5E5A] mb-1">Delivery Type</label>
@@ -171,7 +172,7 @@ export function Postnatal() {
               </div>
               <div>
                 <label className="block text-xs text-[#5F5E5A] mb-1">Next Follow-Up Date</label>
-                <input type="date" value={form.nextFollowUpDate} onChange={(e) => setForm({ ...form, nextFollowUpDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+                <IndianDateInput value={form.nextFollowUpDate} onChange={(val) => setForm({ ...form, nextFollowUpDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div className="md:col-span-2">
                 <label className="block text-xs text-[#5F5E5A] mb-1">Newborn Vaccines Given (comma-separated)</label>
@@ -225,11 +226,11 @@ export function Postnatal() {
               {visitTargetId === rec._id && (
                 <form onSubmit={handleAddVisit} className="grid grid-cols-1 md:grid-cols-4 gap-3 border-t border-[#D3D1C7] pt-3 text-xs">
                   <input required placeholder="Visit Label (e.g. Day 14)" value={visitForm.visitLabel} onChange={(e) => setVisitForm({ ...visitForm, visitLabel: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
-                  <input type="date" required value={visitForm.visitDate} onChange={(e) => setVisitForm({ ...visitForm, visitDate: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
+                  <IndianDateInput required value={visitForm.visitDate} onChange={(val) => setVisitForm({ ...visitForm, visitDate: val })} className="w-full rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
                   <input placeholder="Mother Status" value={visitForm.motherHealthStatus} onChange={(e) => setVisitForm({ ...visitForm, motherHealthStatus: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
                   <input placeholder="Newborn Status" value={visitForm.newbornHealthStatus} onChange={(e) => setVisitForm({ ...visitForm, newbornHealthStatus: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
                   <input placeholder="Breastfeeding Status" value={visitForm.breastfeedingStatus} onChange={(e) => setVisitForm({ ...visitForm, breastfeedingStatus: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" />
-                  <input type="date" value={visitForm.nextFollowUpDate} onChange={(e) => setVisitForm({ ...visitForm, nextFollowUpDate: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" title="Next follow-up date" />
+                  <IndianDateInput value={visitForm.nextFollowUpDate} onChange={(val) => setVisitForm({ ...visitForm, nextFollowUpDate: val })} className="w-full rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5" title="Next follow-up date" />
                   <input placeholder="Notes" value={visitForm.notes} onChange={(e) => setVisitForm({ ...visitForm, notes: e.target.value })} className="rounded-lg border border-[#D3D1C7] bg-[#F1EFE8] px-2.5 py-1.5 md:col-span-2" />
                   <Button type="submit" variant="primary" size="sm">Save Visit</Button>
                 </form>

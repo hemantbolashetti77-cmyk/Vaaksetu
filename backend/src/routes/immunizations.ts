@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { generateRecordCode, getStartOfToday, logActivity, syncOverdueStatuses } from "../lib/automation";
+import { generateRecordCode, getStartOfToday, logActivity, parseIndianDate, syncOverdueStatuses } from "../lib/automation";
+import { canAccessWorkerOrHousehold, deleteMemberAndRelatedRecords } from "../lib/memberCascade";
 import { getAllowedWorkerIds, requireAuth, requireRole } from "../middleware/auth";
 import { FamilyMemberModel } from "../models/FamilyMember";
 import { HouseholdModel } from "../models/Household";
@@ -18,6 +19,10 @@ router.get("/", async (req, res) => {
     if (req.query.status && req.query.status !== "all") query.status = String(req.query.status);
     if (req.query.memberId) query.memberId = String(req.query.memberId);
 
+    const hhScopeQuery: Record<string, unknown> = allowed ? { assignedWorkerId: { $in: allowed } } : {};
+    const scopedHouseholds = await HouseholdModel.find(hhScopeQuery).select("_id");
+    const scopedHhIds = scopedHouseholds.map((h) => h._id);
+
     const [immunizations, schedules] = await Promise.all([
       ImmunizationRecordModel.find(query)
         .sort({ nextDueDate: 1, vaccinationDate: -1 })
@@ -27,7 +32,28 @@ router.get("/", async (req, res) => {
       VaccineScheduleModel.find({ isActive: true }).sort({ recommendedAgeDays: 1 }),
     ]);
 
-    res.json({ immunizations, schedules });
+    const immMemberIds = immunizations
+      .map((i) => {
+        const ref = i.memberId as unknown as { _id?: string } | string | null;
+        if (!ref) return null;
+        return typeof ref === "string" ? ref : ref._id ? String(ref._id) : null;
+      })
+      .filter((id): id is string => Boolean(id));
+
+    const childOr: Array<Record<string, unknown>> = [
+      { specialCareRequirement: "Child Under 5" },
+      { relationshipWithHead: /^Child$/i },
+    ];
+    if (immMemberIds.length > 0) childOr.push({ _id: { $in: immMemberIds } });
+
+    const children = await FamilyMemberModel.find({
+      householdId: { $in: scopedHhIds },
+      $or: childOr,
+    } as Record<string, unknown>)
+      .sort({ createdAt: -1 })
+      .populate("householdId", "householdId headOfFamily village");
+
+    res.json({ immunizations, schedules, children });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load immunization records" });
   }
@@ -46,9 +72,10 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       return;
     }
 
-    const vaccinationDate = b.vaccinationDate ? new Date(b.vaccinationDate) : undefined;
-    const nextDueDate = b.nextDueDate ? new Date(b.nextDueDate) : undefined;
+    const vaccinationDate = parseIndianDate(b.vaccinationDate);
+    const nextDueDate = parseIndianDate(b.nextDueDate);
     const today = getStartOfToday();
+    const hh = await HouseholdModel.findById(member.householdId).select("assignedWorkerId");
 
     let status: "completed" | "upcoming" | "overdue" = b.status || (vaccinationDate ? "completed" : "upcoming");
     if (status === "upcoming" && nextDueDate && nextDueDate < today) status = "overdue";
@@ -57,7 +84,7 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       childRecordId: String(b.childRecordId || generateRecordCode("IMM")).trim().toUpperCase(),
       memberId: member._id,
       householdId: member.householdId,
-      assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : b.assignedWorkerId || req.currentUser!._id,
+      assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : b.assignedWorkerId || hh?.assignedWorkerId || req.currentUser!._id,
       dateOfBirth: member.dateOfBirth,
       vaccineName: String(b.vaccineName).trim(),
       doseNumber: String(b.doseNumber || "Dose 1").trim(),
@@ -78,6 +105,8 @@ router.patch("/:id", requireRole("admin", "asha", "supervisor"), async (req, res
   try {
     const patch = { ...req.body };
     delete patch.childRecordId;
+    if (patch.vaccinationDate) patch.vaccinationDate = parseIndianDate(patch.vaccinationDate) ?? patch.vaccinationDate;
+    if (patch.nextDueDate) patch.nextDueDate = parseIndianDate(patch.nextDueDate) ?? patch.nextDueDate;
     const updated = await ImmunizationRecordModel.findByIdAndUpdate(
       req.params.id,
       { $set: patch },
@@ -126,6 +155,7 @@ router.post("/generate-schedule", requireRole("admin", "asha", "supervisor"), as
       res.status(404).json({ error: "Child family member not found." });
       return;
     }
+    const hh = await HouseholdModel.findById(member.householdId).select("assignedWorkerId");
     const [schedules, existing] = await Promise.all([
       VaccineScheduleModel.find({ isActive: true }).sort({ recommendedAgeDays: 1 }),
       ImmunizationRecordModel.find({ memberId: member._id }).select("vaccineName doseNumber"),
@@ -147,7 +177,7 @@ router.post("/generate-schedule", requireRole("admin", "asha", "supervisor"), as
         childRecordId: generateRecordCode("IMM"),
         memberId: member._id,
         householdId: member.householdId,
-        assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : req.body?.assignedWorkerId || req.currentUser!._id,
+        assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : req.body?.assignedWorkerId || hh?.assignedWorkerId || req.currentUser!._id,
         dateOfBirth: member.dateOfBirth,
         vaccineName: s.vaccineName,
         doseNumber: s.doseLabel,
@@ -199,24 +229,21 @@ router.delete("/child/:memberId", requireRole("admin", "asha", "supervisor"), as
       res.status(404).json({ error: "Child record not found." });
       return;
     }
-    const hh = await HouseholdModel.findById(member.householdId);
-    const allowed = await getAllowedWorkerIds(req.currentUser!);
-    if (allowed && hh && !allowed.some((w) => String(w) === String(hh.assignedWorkerId))) {
+    const hasAccess = await canAccessWorkerOrHousehold(req.currentUser!, undefined, member.householdId);
+    if (!hasAccess) {
       res.status(403).json({ error: "You are not assigned to delete this child record." });
       return;
     }
 
-    await ImmunizationRecordModel.deleteMany({ memberId: member._id });
-    if (req.query.deleteMember === "true") {
-      await FamilyMemberModel.findByIdAndDelete(member._id);
-      if (hh) {
-        hh.familyMemberCount = await FamilyMemberModel.countDocuments({ householdId: hh._id, isActive: true });
-        await hh.save();
-      }
+    const shouldDeleteMember = req.query.deleteMember !== "false";
+    if (shouldDeleteMember) {
+      await deleteMemberAndRelatedRecords(member._id);
+    } else {
+      await ImmunizationRecordModel.deleteMany({ memberId: member._id });
     }
 
     await logActivity(req.currentUser!, "CHILD_DELETED", "FamilyMember", member.memberId, `Deleted child ${member.fullName} (${member.memberId}) and vaccination records.`);
-    res.json({ message: `Deleted child ${member.fullName} (${member.memberId}).` });
+    res.json({ message: `Deleted child ${member.fullName} (${member.memberId}) and removed patient record.`, memberDeleted: shouldDeleteMember });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete child record" });
   }
@@ -229,8 +256,8 @@ router.delete("/:id", requireRole("admin", "asha", "supervisor"), async (req, re
       res.status(404).json({ error: "Immunization record not found" });
       return;
     }
-    const allowed = await getAllowedWorkerIds(req.currentUser!);
-    if (allowed && !allowed.some((w) => String(w) === String(existing.assignedWorkerId))) {
+    const hasAccess = await canAccessWorkerOrHousehold(req.currentUser!, existing.assignedWorkerId, existing.householdId);
+    if (!hasAccess) {
       res.status(403).json({ error: "You are not assigned to delete this vaccination record." });
       return;
     }

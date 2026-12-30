@@ -1,11 +1,18 @@
 import { Router, type IRouter } from "express";
-import { generateRecordCode, logActivity } from "../lib/automation";
+import { generateRecordCode, logActivity, parseIndianDate } from "../lib/automation";
 import { getAllowedWorkerIds, requireAuth, requireRole } from "../middleware/auth";
+import { ConsentRecordModel } from "../models/ConsentRecord";
 import { FamilyMemberModel } from "../models/FamilyMember";
 import { FollowUpModel } from "../models/FollowUp";
+import { GeneralHealthRecordModel } from "../models/GeneralHealthRecord";
+import { GrowthRecordModel } from "../models/GrowthRecord";
+import { HealthComplaintModel } from "../models/HealthComplaint";
 import { HomeVisitModel } from "../models/HomeVisit";
+import { HospitalReferralModel } from "../models/HospitalReferral";
 import { HouseholdModel } from "../models/Household";
 import { ImmunizationRecordModel } from "../models/ImmunizationRecord";
+import { MedicineDistributionModel } from "../models/MedicineDistribution";
+import { PostnatalRecordModel } from "../models/PostnatalRecord";
 import { PregnancyRecordModel } from "../models/PregnancyRecord";
 import { UserModel } from "../models/User";
 
@@ -106,7 +113,7 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       contactNumber,
       familyMemberCount: Math.max(0, Number(b.familyMemberCount ?? 1)),
       assignedWorkerId,
-      registrationDate: b.registrationDate ? new Date(b.registrationDate) : new Date(),
+      registrationDate: parseIndianDate(b.registrationDate) ?? new Date(),
       status: b.status || "active",
       notes: b.notes ? String(b.notes).trim() : undefined,
     });
@@ -158,11 +165,22 @@ router.delete("/:id", requireRole("admin", "asha", "supervisor"), async (req, re
       return;
     }
 
+    const members = await FamilyMemberModel.find({ householdId: existing._id }).select("_id");
+    const memberIds = members.map((m) => m._id);
+
     await Promise.all([
       ImmunizationRecordModel.deleteMany({ householdId: existing._id }),
       PregnancyRecordModel.deleteMany({ householdId: existing._id }),
       HomeVisitModel.deleteMany({ householdId: existing._id }),
       FollowUpModel.deleteMany({ householdId: existing._id }),
+      GeneralHealthRecordModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      GrowthRecordModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      HealthComplaintModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      HospitalReferralModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      MedicineDistributionModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      ConsentRecordModel.deleteMany({ $or: [{ householdId: existing._id }, ...(memberIds.length ? [{ memberId: { $in: memberIds } }] : [])] }),
+      PostnatalRecordModel.deleteMany({ householdId: existing._id }),
+      ...(memberIds.length ? [UserModel.updateMany({ linkedMemberId: { $in: memberIds } }, { $unset: { linkedMemberId: "" } })] : []),
       FamilyMemberModel.deleteMany({ householdId: existing._id }),
       HouseholdModel.findByIdAndDelete(existing._id),
     ]);

@@ -4,6 +4,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useLanguage } from '@/context/LanguageContext';
 import { useOffline } from '@/context/OfflineContext';
 import api from '@/services/api';
@@ -162,8 +163,8 @@ export function Visits() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Visit Date *</label>
-                <input type="date" required value={form.visitDate} onChange={(e) => setForm({ ...form, visitDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Visit Date (DD/MM/YYYY) *</label>
+                <IndianDateInput required value={form.visitDate} onChange={(val) => setForm({ ...form, visitDate: val })} />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Purpose of Visit *</label>
@@ -182,8 +183,8 @@ export function Visits() {
                 <input value={form.actionTaken} onChange={(e) => setForm({ ...form, actionTaken: e.target.value })} placeholder="e.g. Advised PHC visit, reminded vaccine" className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Next Visit Date</label>
-                <input type="date" value={form.nextVisitDate} onChange={(e) => setForm({ ...form, nextVisitDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Next Visit Date (DD/MM/YYYY)</label>
+                <IndianDateInput value={form.nextVisitDate} onChange={(val) => setForm({ ...form, nextVisitDate: val })} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Status</label>

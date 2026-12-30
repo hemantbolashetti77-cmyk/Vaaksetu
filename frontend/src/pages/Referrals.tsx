@@ -12,6 +12,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
 
@@ -213,12 +214,11 @@ export function Referrals() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Referral Date *</label>
-                <input
-                  type="date"
+                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Referral Date (DD/MM/YYYY) *</label>
+                <IndianDateInput
                   required
                   value={form.referralDate}
-                  onChange={(e) => setForm({ ...form, referralDate: e.target.value })}
+                  onChange={(val) => setForm({ ...form, referralDate: val })}
                   className="w-full rounded-xl bg-[#F1EFE8] border border-[#D3D1C7] px-3.5 py-2.5 text-sm"
                 />
               </div>
@@ -234,11 +234,10 @@ export function Referrals() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Auto-Schedule Follow-Up Due Date</label>
-                <input
-                  type="date"
+                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Auto-Schedule Follow-Up Due Date (DD/MM/YYYY)</label>
+                <IndianDateInput
                   value={form.followUpDueDate}
-                  onChange={(e) => setForm({ ...form, followUpDueDate: e.target.value })}
+                  onChange={(val) => setForm({ ...form, followUpDueDate: val })}
                   className="w-full rounded-xl bg-[#F1EFE8] border border-[#D3D1C7] px-3.5 py-2.5 text-sm"
                 />
               </div>

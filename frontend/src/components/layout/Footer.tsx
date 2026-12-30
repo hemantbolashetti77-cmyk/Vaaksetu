@@ -16,7 +16,7 @@ export function Footer() {
               <span className="text-lg font-semibold">{t('brandName')}</span>
             </div>
             <p className="text-sm text-[#888780] leading-relaxed">
-              {t('brandTagline')} — Designed for ASHA workers, supervisors, administrators, and families across India.
+              {t('brandTagline')} — Designed for ASHA workers, supervisors, and families across India.
             </p>
           </div>
           <div>
@@ -39,7 +39,7 @@ export function Footer() {
             </ul>
           </div>
           <div>
-            <h3 className="font-semibold mb-3 text-sm uppercase tracking-wide text-[#888780]">Safety &amp; Non-AI Policy</h3>
+            <h3 className="font-semibold mb-3 text-sm uppercase tracking-wide text-[#888780]">Clinical Safety Policy</h3>
             <p className="text-xs text-[#888780] leading-relaxed">
               {t('safetyBanner')}
             </p>

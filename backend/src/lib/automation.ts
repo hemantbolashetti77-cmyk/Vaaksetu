@@ -43,6 +43,30 @@ export function getStartOfToday(): Date {
   return d;
 }
 
+/**
+ * Parses Indian DD/MM/YYYY or DD-MM-YYYY strings as well as ISO YYYY-MM-DD / Date values.
+ * Prevents month/day swaps when Indian date strings are sent to the API.
+ */
+export function parseIndianDate(raw: unknown): Date | undefined {
+  if (!raw) return undefined;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? undefined : raw;
+  const s = String(raw).trim();
+  if (!s) return undefined;
+  const inMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (inMatch) {
+    const day = Number(inMatch[1]);
+    const month = Number(inMatch[2]);
+    const year = Number(inMatch[3]);
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day) {
+      return d;
+    }
+    return undefined;
+  }
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 /** Deterministic LMP -> EDD calculation (Naegele's rule: +280 days). */
 export function calculateEddFromLmp(lmpDate: Date): Date {
   const edd = new Date(lmpDate);

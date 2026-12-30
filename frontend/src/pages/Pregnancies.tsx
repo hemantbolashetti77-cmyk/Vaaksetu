@@ -5,6 +5,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useLanguage } from '@/context/LanguageContext';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
@@ -224,13 +225,13 @@ export function Pregnancies() {
 
   const handleDeletePregnancy = async (p: PregnancyItem) => {
     const name = p.memberId?.fullName || p.pregnancyId;
-    if (!window.confirm(`Delete pregnancy record for ${name} (${p.pregnancyId})? This cannot be undone.`)) {
+    if (!window.confirm(`Delete "${name}" (${p.pregnancyId})? This will also delete her from Patient Records.`)) {
       return;
     }
     setMessage(null);
     try {
-      await api.delete(`/pregnancies/${p._id}`);
-      setMessage({ type: 'ok', text: `Deleted pregnancy record for ${name}.` });
+      await api.delete(`/pregnancies/${p._id}?deleteMember=true`);
+      setMessage({ type: 'ok', text: `Deleted ${name} from Pregnant Women and Patient Records.` });
       await loadData();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
@@ -322,16 +323,16 @@ export function Pregnancies() {
               )}
 
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Registration Date *</label>
-                <input type="date" required value={form.registrationDate} onChange={(e) => setForm({ ...form, registrationDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Registration Date (DD/MM/YYYY) *</label>
+                <IndianDateInput required value={form.registrationDate} onChange={(val) => setForm({ ...form, registrationDate: val })} />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Last Menstrual Period (if known)</label>
-                <input type="date" value={form.lmpDate} onChange={(e) => setForm({ ...form, lmpDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Last Menstrual Period (DD/MM/YYYY)</label>
+                <IndianDateInput value={form.lmpDate} onChange={(val) => setForm({ ...form, lmpDate: val })} />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Expected Delivery Date</label>
-                <input type="date" value={form.expectedDeliveryDate} onChange={(e) => setForm({ ...form, expectedDeliveryDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Expected Delivery Date (DD/MM/YYYY)</label>
+                <IndianDateInput value={form.expectedDeliveryDate} onChange={(val) => setForm({ ...form, expectedDeliveryDate: val })} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Current Checkup Status</label>
@@ -469,11 +470,11 @@ export function Pregnancies() {
 
                       {actionMode === 'checkup' && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                          <input type="date" required value={checkupForm.visitDate} onChange={(e) => setCheckupForm({ ...checkupForm, visitDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput required title="Checkup date" value={checkupForm.visitDate} onChange={(val) => setCheckupForm({ ...checkupForm, visitDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Blood Pressure (e.g. 120/80)" value={checkupForm.bpRecorded} onChange={(e) => setCheckupForm({ ...checkupForm, bpRecorded: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Weight (kg)" type="number" step="0.1" value={checkupForm.weightKg} onChange={(e) => setCheckupForm({ ...checkupForm, weightKg: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Hb (g/dL)" value={checkupForm.hemoglobin} onChange={(e) => setCheckupForm({ ...checkupForm, hemoglobin: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
-                          <input type="date" title="Next checkup date" value={checkupForm.nextCheckupDate} onChange={(e) => setCheckupForm({ ...checkupForm, nextCheckupDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput title="Next checkup date" placeholder="Next Date (DD/MM/YYYY)" value={checkupForm.nextCheckupDate} onChange={(val) => setCheckupForm({ ...checkupForm, nextCheckupDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Notes" value={checkupForm.notes} onChange={(e) => setCheckupForm({ ...checkupForm, notes: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                         </div>
                       )}
@@ -487,9 +488,9 @@ export function Pregnancies() {
                             <option value="Other">Other Prescribed Tablet</option>
                           </select>
                           <input type="number" min={1} required placeholder="Number of tablets" value={tabletForm.quantityGiven} onChange={(e) => setTabletForm({ ...tabletForm, quantityGiven: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
-                          <input type="date" required value={tabletForm.givenDate} onChange={(e) => setTabletForm({ ...tabletForm, givenDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput required title="Given date" value={tabletForm.givenDate} onChange={(val) => setTabletForm({ ...tabletForm, givenDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Doctor / PHC Name" value={tabletForm.prescribedByRef} onChange={(e) => setTabletForm({ ...tabletForm, prescribedByRef: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
-                          <input type="date" title="Next follow-up date" value={tabletForm.nextFollowUpDate} onChange={(e) => setTabletForm({ ...tabletForm, nextFollowUpDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput title="Next follow-up date" placeholder="Next Date (DD/MM/YYYY)" value={tabletForm.nextFollowUpDate} onChange={(val) => setTabletForm({ ...tabletForm, nextFollowUpDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Notes" value={tabletForm.notes} onChange={(e) => setTabletForm({ ...tabletForm, notes: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                         </div>
                       )}
@@ -499,14 +500,14 @@ export function Pregnancies() {
                           <select value={tdForm.doseName} onChange={(e) => setTdForm({ ...tdForm, doseName: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5">
                             <option>Td-1</option><option>Td-2</option><option>Td-Booster</option>
                           </select>
-                          <input type="date" value={tdForm.givenDate} onChange={(e) => setTdForm({ ...tdForm, givenDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput title="Td vaccination date" value={tdForm.givenDate} onChange={(val) => setTdForm({ ...tdForm, givenDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Notes" value={tdForm.notes} onChange={(e) => setTdForm({ ...tdForm, notes: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                         </div>
                       )}
 
                       {actionMode === 'delivery' && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                          <input type="date" required value={deliveryForm.deliveryDate} onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryDate: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
+                          <IndianDateInput required title="Delivery date" value={deliveryForm.deliveryDate} onChange={(val) => setDeliveryForm({ ...deliveryForm, deliveryDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input required placeholder="Outcome (e.g. Healthy baby girl, 3kg)" value={deliveryForm.deliveryOutcome} onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryOutcome: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                           <input placeholder="Hospital / Place" value={deliveryForm.deliveryLocation} onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryLocation: e.target.value })} className="rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2.5" />
                         </div>

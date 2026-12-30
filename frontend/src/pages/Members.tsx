@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Users, ArrowRight, Phone, MapPin, Plus, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Search, Users, ArrowRight, Phone, MapPin, Plus, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useLanguage } from '@/context/LanguageContext';
 import api from '@/services/api';
 
@@ -117,6 +118,23 @@ export function Members() {
     }
   };
 
+  const handleDeleteMember = async (e: React.MouseEvent, m: MemberItem) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Delete patient "${m.fullName}" (${m.memberId})? This will also delete any linked pregnancy and vaccination records.`)) {
+      return;
+    }
+    setMessage(null);
+    try {
+      await api.delete(`/members/${m._id}`);
+      setMessage({ type: 'ok', text: `Deleted patient "${m.fullName}" and all linked records.` });
+      await loadMembers();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setMessage({ type: 'err', text: msg || 'Could not delete patient record.' });
+    }
+  };
+
   return (
     <PageWrapper>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -202,13 +220,8 @@ export function Members() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Date of Birth (optional)</label>
-                <input
-                  type="date"
-                  value={form.dateOfBirth}
-                  onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
-                  className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base"
-                />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Date of Birth (DD/MM/YYYY, optional)</label>
+                <IndianDateInput value={form.dateOfBirth} onChange={(val) => setForm({ ...form, dateOfBirth: val })} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Mobile Number</label>
@@ -295,7 +308,19 @@ export function Members() {
                       {m.contactNumber && <span className="flex items-center gap-1"><Phone size={13} /> {m.contactNumber}</span>}
                     </div>
                   </div>
-                  <ArrowRight className="text-[#D85A30] flex-shrink-0" size={22} />
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={(e) => void handleDeleteMember(e, m)}
+                      className="text-[#993C1D] border-[#F5C4B3] hover:bg-[#FAECE7] px-2.5"
+                      title="Delete patient record"
+                    >
+                      <Trash2 size={15} />
+                    </Button>
+                    <ArrowRight className="text-[#D85A30]" size={22} />
+                  </div>
                 </Card>
               </Link>
             ))}

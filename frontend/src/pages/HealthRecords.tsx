@@ -13,6 +13,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
 
@@ -223,11 +224,10 @@ export function HealthRecords() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Date Recorded</label>
-                <input
-                  type="date"
+                <label className="block text-xs font-medium text-[#5F5E5A] mb-1">Date Recorded (DD/MM/YYYY)</label>
+                <IndianDateInput
                   value={form.recordedDate}
-                  onChange={(e) => setForm({ ...form, recordedDate: e.target.value })}
+                  onChange={(val) => setForm({ ...form, recordedDate: val })}
                   className="w-full rounded-xl bg-[#F1EFE8] border border-[#D3D1C7] px-3.5 py-2.5 text-sm"
                 />
               </div>

@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { generateRecordCode, logActivity } from "../lib/automation";
+import { generateRecordCode, logActivity, parseIndianDate } from "../lib/automation";
+import { canAccessWorkerOrHousehold, deleteMemberAndRelatedRecords } from "../lib/memberCascade";
 import { getAllowedWorkerIds, requireAuth, requireRole } from "../middleware/auth";
 import { FamilyMemberModel } from "../models/FamilyMember";
 import { FollowUpModel } from "../models/FollowUp";
@@ -98,7 +99,7 @@ router.get("/:id/history", async (req, res) => {
 router.post("/check-duplicate", requireRole("admin", "asha", "supervisor"), async (req, res) => {
   try {
     const fullName = String(req.body?.fullName ?? "").trim();
-    const dobRaw = req.body?.dateOfBirth ? new Date(String(req.body.dateOfBirth)) : null;
+    const dobRaw = parseIndianDate(req.body?.dateOfBirth) ?? null;
     const contactNumber = String(req.body?.contactNumber ?? "").trim();
 
     const orClauses: Array<Record<string, unknown>> = [];
@@ -146,8 +147,8 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       res.status(400).json({ error: "Full name, date of birth, gender, and relationship are required." });
       return;
     }
-    const dob = new Date(b.dateOfBirth);
-    if (Number.isNaN(dob.getTime()) || dob > new Date()) {
+    const dob = parseIndianDate(b.dateOfBirth);
+    if (!dob || Number.isNaN(dob.getTime()) || dob > new Date()) {
       res.status(400).json({ error: "Date of birth must be a valid past or today date." });
       return;
     }
@@ -190,8 +191,8 @@ router.patch("/:id", requireRole("admin", "asha", "supervisor"), async (req, res
     const patch = { ...req.body };
     delete patch.memberId;
     if (patch.dateOfBirth) {
-      const dob = new Date(patch.dateOfBirth);
-      if (Number.isNaN(dob.getTime()) || dob > new Date()) {
+      const dob = parseIndianDate(patch.dateOfBirth);
+      if (!dob || Number.isNaN(dob.getTime()) || dob > new Date()) {
         res.status(400).json({ error: "Date of birth cannot be in the future." });
         return;
       }
@@ -210,6 +211,26 @@ router.patch("/:id", requireRole("admin", "asha", "supervisor"), async (req, res
     res.json({ member: { ...updated.toObject(), id: String(updated._id), calculatedAge: calculateAgeYears(updated.dateOfBirth) } });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update family member" });
+  }
+});
+
+router.delete("/:id", requireRole("admin", "asha", "supervisor"), async (req, res) => {
+  try {
+    const member = await FamilyMemberModel.findById(req.params.id);
+    if (!member) {
+      res.status(404).json({ error: "Family member not found" });
+      return;
+    }
+    const hasAccess = await canAccessWorkerOrHousehold(req.currentUser!, undefined, member.householdId);
+    if (!hasAccess) {
+      res.status(403).json({ error: "You are not assigned to delete this patient record." });
+      return;
+    }
+    await deleteMemberAndRelatedRecords(member._id);
+    await logActivity(req.currentUser!, "MEMBER_DELETED", "FamilyMember", member.memberId, `Deleted patient ${member.fullName} (${member.memberId}) and all linked records.`);
+    res.json({ message: `Deleted ${member.fullName} (${member.memberId}).` });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete family member" });
   }
 });
 

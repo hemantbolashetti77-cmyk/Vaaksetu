@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, User, Home, HeartPulse, Syringe, Stethoscope, Pill, ClipboardCheck, Edit3, Download, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, User, Home, HeartPulse, Syringe, Stethoscope, Pill, ClipboardCheck, Edit3, Download, CheckCircle2, Trash2 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,7 @@ interface MemberHistoryResponse {
 
 export function MemberHistory() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [data, setData] = useState<MemberHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -73,6 +74,15 @@ export function MemberHistory() {
     await loadHistory();
   };
 
+  const handleDelete = async () => {
+    if (!id || !data) return;
+    if (!window.confirm(`Delete patient "${data.member.fullName}" (${data.member.memberId}) and all linked pregnancy/vaccination records?`)) {
+      return;
+    }
+    await api.delete(`/members/${id}`);
+    navigate('/members');
+  };
+
   if (loading) {
     return (
       <PageWrapper>
@@ -105,6 +115,9 @@ export function MemberHistory() {
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={() => setEditing((v) => !v)} className="gap-1.5">
               <Edit3 size={15} /> {editing ? 'Cancel Edit' : 'Edit Profile'}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void handleDelete()} className="gap-1.5 text-[#993C1D] border-[#F5C4B3] hover:bg-[#FAECE7]">
+              <Trash2 size={15} /> Delete Patient
             </Button>
             <Button
               variant="primary"

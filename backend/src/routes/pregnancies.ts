@@ -6,9 +6,12 @@ import {
   evaluatePregnancyRiskFlags,
   generateRecordCode,
   logActivity,
+  parseIndianDate,
 } from "../lib/automation";
+import { canAccessWorkerOrHousehold, deleteMemberAndRelatedRecords } from "../lib/memberCascade";
 import { getAllowedWorkerIds, requireAuth, requireRole } from "../middleware/auth";
 import { FamilyMemberModel } from "../models/FamilyMember";
+import { HouseholdModel } from "../models/Household";
 import { PregnancyRecordModel } from "../models/PregnancyRecord";
 
 const router: IRouter = Router();
@@ -55,19 +58,16 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       return;
     }
 
-    const lmpDate = b.lmpDate ? new Date(b.lmpDate) : undefined;
-    const expectedDeliveryDate = b.expectedDeliveryDate
-      ? new Date(b.expectedDeliveryDate)
-      : lmpDate
-        ? calculateEddFromLmp(lmpDate)
-        : undefined;
+    const hh = await HouseholdModel.findById(member.householdId).select("assignedWorkerId");
+    const lmpDate = parseIndianDate(b.lmpDate);
+    const expectedDeliveryDate = parseIndianDate(b.expectedDeliveryDate) ?? (lmpDate ? calculateEddFromLmp(lmpDate) : undefined);
 
     const created = await PregnancyRecordModel.create({
       pregnancyId: String(b.pregnancyId || generateRecordCode("PRG")).trim().toUpperCase(),
       memberId: member._id,
       householdId: member.householdId,
-      assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : b.assignedWorkerId || req.currentUser!._id,
-      registrationDate: b.registrationDate ? new Date(b.registrationDate) : new Date(),
+      assignedWorkerId: req.currentUser!.role === "asha" ? req.currentUser!._id : b.assignedWorkerId || hh?.assignedWorkerId || req.currentUser!._id,
+      registrationDate: parseIndianDate(b.registrationDate) ?? new Date(),
       pregnancyNumber: b.pregnancyNumber ? Number(b.pregnancyNumber) : 1,
       previousPregnancyHistory: b.previousPregnancyHistory ? String(b.previousPregnancyHistory).trim() : undefined,
       bloodGroup: b.bloodGroup ? String(b.bloodGroup).trim() : member.bloodGroup || undefined,
@@ -76,7 +76,7 @@ router.post("/", requireRole("admin", "asha", "supervisor"), async (req, res) =>
       hospitalRegistration: {
         hospitalName: b.hospitalName ? String(b.hospitalName).trim() : undefined,
         registrationNumber: b.registrationNumber ? String(b.registrationNumber).trim() : undefined,
-        registeredDate: b.hospitalRegisteredDate ? new Date(b.hospitalRegisteredDate) : undefined,
+        registeredDate: parseIndianDate(b.hospitalRegisteredDate),
       },
       status: b.status || "active",
     });
@@ -95,6 +95,9 @@ router.patch("/:id", requireRole("admin", "asha", "supervisor"), async (req, res
   try {
     const patch = { ...req.body };
     delete patch.pregnancyId;
+    if (patch.lmpDate) patch.lmpDate = parseIndianDate(patch.lmpDate) ?? patch.lmpDate;
+    if (patch.expectedDeliveryDate) patch.expectedDeliveryDate = parseIndianDate(patch.expectedDeliveryDate) ?? patch.expectedDeliveryDate;
+    if (patch.deliveryDate) patch.deliveryDate = parseIndianDate(patch.deliveryDate) ?? patch.deliveryDate;
     if (patch.lmpDate && !patch.expectedDeliveryDate) {
       patch.expectedDeliveryDate = calculateEddFromLmp(new Date(patch.lmpDate));
     }
@@ -124,12 +127,12 @@ router.post("/:id/anc", requireRole("admin", "asha", "supervisor"), async (req, 
       return;
     }
     record.ancCheckups.push({
-      visitDate: req.body?.visitDate ? new Date(req.body.visitDate) : new Date(),
+      visitDate: parseIndianDate(req.body?.visitDate) ?? new Date(),
       bpRecorded: req.body?.bpRecorded ? String(req.body.bpRecorded).trim() : undefined,
       weightKg: req.body?.weightKg !== undefined && req.body.weightKg !== "" ? Number(req.body.weightKg) : undefined,
       hemoglobin: req.body?.hemoglobin ? String(req.body.hemoglobin).trim() : undefined,
       notes: req.body?.notes ? String(req.body.notes).trim() : undefined,
-      nextCheckupDate: req.body?.nextCheckupDate ? new Date(req.body.nextCheckupDate) : undefined,
+      nextCheckupDate: parseIndianDate(req.body?.nextCheckupDate),
     });
     await record.save();
     await logActivity(req.currentUser!, "ANC_CHECKUP_LOGGED", "PregnancyRecord", record.pregnancyId, `Logged ANC checkup for ${record.pregnancyId}.`);
@@ -151,11 +154,12 @@ router.post("/:id/td", requireRole("admin", "asha", "supervisor"), async (req, r
       res.status(400).json({ error: "Td dose name is required." });
       return;
     }
+    const tdGivenDate = parseIndianDate(b.givenDate);
     record.tdVaccinations.push({
       doseName: String(b.doseName).trim(),
-      dueDate: b.dueDate ? new Date(b.dueDate) : undefined,
-      givenDate: b.givenDate ? new Date(b.givenDate) : undefined,
-      status: b.givenDate ? "completed" : b.status || "upcoming",
+      dueDate: parseIndianDate(b.dueDate),
+      givenDate: tdGivenDate,
+      status: tdGivenDate ? "completed" : b.status || "upcoming",
       notes: b.notes ? String(b.notes).trim() : undefined,
     });
     await record.save();
@@ -182,8 +186,8 @@ router.post("/:id/supplements", requireRole("admin", "asha", "supervisor"), asyn
     record.supplementationRecords.push({
       supplementType: b.supplementType,
       quantityGiven,
-      givenDate: b.givenDate ? new Date(b.givenDate) : new Date(),
-      nextFollowUpDate: b.nextFollowUpDate ? new Date(b.nextFollowUpDate) : undefined,
+      givenDate: parseIndianDate(b.givenDate) ?? new Date(),
+      nextFollowUpDate: parseIndianDate(b.nextFollowUpDate),
       prescribedByRef: b.prescribedByRef ? String(b.prescribedByRef).trim() : undefined,
       notes: b.notes ? String(b.notes).trim() : undefined,
     });
@@ -223,18 +227,27 @@ router.delete("/:id", requireRole("admin", "asha", "supervisor"), async (req, re
       res.status(404).json({ error: "Pregnancy record not found" });
       return;
     }
-    const allowed = await getAllowedWorkerIds(req.currentUser!);
-    if (allowed && !allowed.some((w) => String(w) === String(existing.assignedWorkerId))) {
+    const hasAccess = await canAccessWorkerOrHousehold(req.currentUser!, existing.assignedWorkerId, existing.householdId);
+    if (!hasAccess) {
       res.status(403).json({ error: "You are not assigned to delete this pregnancy record." });
       return;
     }
+    const shouldDeleteMember = req.query.deleteMember !== "false";
     await PregnancyRecordModel.findByIdAndDelete(existing._id);
+
+    if (shouldDeleteMember && existing.memberId) {
+      await deleteMemberAndRelatedRecords(existing.memberId);
+      await logActivity(req.currentUser!, "PREGNANCY_AND_PATIENT_DELETED", "PregnancyRecord", existing.pregnancyId, `Deleted pregnancy ${existing.pregnancyId} and associated patient record.`);
+      res.json({ message: `Deleted pregnancy ${existing.pregnancyId} and removed patient record.`, memberDeleted: true });
+      return;
+    }
+
     await FamilyMemberModel.updateOne(
       { _id: existing.memberId, specialCareRequirement: "Pregnant" },
       { $set: { specialCareRequirement: "None" } },
     );
     await logActivity(req.currentUser!, "PREGNANCY_DELETED", "PregnancyRecord", existing.pregnancyId, `Deleted pregnancy record ${existing.pregnancyId}.`);
-    res.json({ message: `Deleted pregnancy record ${existing.pregnancyId}.` });
+    res.json({ message: `Deleted pregnancy record ${existing.pregnancyId}.`, memberDeleted: false });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete pregnancy record" });
   }

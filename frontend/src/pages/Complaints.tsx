@@ -4,6 +4,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useOffline } from '@/context/OfflineContext';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
@@ -130,8 +131,8 @@ export function Complaints() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-[#5F5E5A] mb-1">Reported Date *</label>
-              <input type="date" required value={form.reportedDate} onChange={(e) => setForm({ ...form, reportedDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+              <label className="block text-xs text-[#5F5E5A] mb-1">Reported Date (DD/MM/YYYY) *</label>
+              <IndianDateInput required value={form.reportedDate} onChange={(val) => setForm({ ...form, reportedDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
             </div>
             <div className="md:col-span-3">
               <label className="block text-xs text-[#5F5E5A] mb-1">Reported Symptoms (manual description) *</label>
@@ -165,8 +166,8 @@ export function Complaints() {
               <input placeholder="e.g. Rampur PHC / District Hospital" value={form.referralHospital} onChange={(e) => setForm({ ...form, referralHospital: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
             </div>
             <div>
-              <label className="block text-xs text-[#5F5E5A] mb-1">Referral Date</label>
-              <input type="date" value={form.referralDate} onChange={(e) => setForm({ ...form, referralDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+              <label className="block text-xs text-[#5F5E5A] mb-1">Referral Date (DD/MM/YYYY)</label>
+              <IndianDateInput value={form.referralDate} onChange={(val) => setForm({ ...form, referralDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
             </div>
             <div className="md:col-span-3">
               <Button type="submit" variant="primary">Save Complaint Entry</Button>

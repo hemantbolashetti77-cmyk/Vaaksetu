@@ -5,21 +5,22 @@ export function formatDuration(seconds: number): string {
   return `${m}:${s}`;
 }
 
-/** Formats an ISO date string into a readable date like "Fri, Dec 18, 2026". */
+/** Formats an ISO date string into Indian format (DD/MM/YYYY). */
 export function formatDate(dateStr: string): string {
   const date = new Date(dateStr);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'short',
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
-    month: 'short',
-    day: 'numeric',
   });
 }
 
-/** Formats an ISO date string into a readable clock time like "02:30 PM". */
+/** Formats an ISO date string into a readable Indian clock time like "02:30 pm". */
 export function formatTime(dateStr: string): string {
   const date = new Date(dateStr);
-  return date.toLocaleTimeString('en-US', {
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
   });

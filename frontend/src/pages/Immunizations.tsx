@@ -5,6 +5,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useLanguage } from '@/context/LanguageContext';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
@@ -13,6 +14,17 @@ interface HouseholdOption {
   _id: string;
   headOfFamily: string;
   village: string;
+}
+
+interface ChildOption {
+  _id: string;
+  memberId: string;
+  fullName: string;
+  dateOfBirth: string;
+  gender: string;
+  parentNames?: string;
+  contactNumber?: string;
+  householdId?: { headOfFamily?: string; village?: string };
 }
 
 interface ImmunizationItem {
@@ -30,8 +42,9 @@ interface ImmunizationItem {
 export function Immunizations() {
   const { language } = useLanguage();
   const [records, setRecords] = useState<ImmunizationItem[]>([]);
+  const [children, setChildren] = useState<ChildOption[]>([]);
   const [households, setHouseholds] = useState<HouseholdOption[]>([]);
-  const [tab, setTab] = useState<'upcoming' | 'pending' | 'completed' | 'polio'>('upcoming');
+  const [tab, setTab] = useState<'upcoming' | 'pending' | 'completed' | 'polio' | 'children'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,10 +63,11 @@ export function Immunizations() {
     setLoading(true);
     try {
       const [immRes, hhRes] = await Promise.all([
-        api.get<{ immunizations: ImmunizationItem[] }>('/immunizations'),
+        api.get<{ immunizations: ImmunizationItem[]; children?: ChildOption[] }>('/immunizations'),
         api.get<{ households: HouseholdOption[] }>('/households'),
       ]);
       setRecords(immRes.data.immunizations || []);
+      setChildren(immRes.data.children || []);
       setHouseholds(hhRes.data.households || []);
     } catch {
       setMessage({ type: 'err', text: 'Could not load vaccination records.' });
@@ -128,6 +142,21 @@ export function Immunizations() {
     }
   };
 
+  const deleteChildById = async (childId: string, childName: string) => {
+    if (!window.confirm(`Delete child "${childName}"? This will remove the child and all vaccination records from Child Vaccination and Patient Records.`)) {
+      return;
+    }
+    setMessage(null);
+    try {
+      await api.delete(`/immunizations/child/${childId}?deleteMember=true`);
+      setMessage({ type: 'ok', text: `Deleted child ${childName} from Child Vaccination and Patient Records.` });
+      await loadData();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setMessage({ type: 'err', text: msg || 'Could not delete child record.' });
+    }
+  };
+
   const handleDeleteChild = async (rec: ImmunizationItem) => {
     const childId = rec.memberId?._id;
     const childName = rec.memberId?.fullName || 'this child';
@@ -137,18 +166,7 @@ export function Immunizations() {
       await loadData();
       return;
     }
-    if (!window.confirm(`Delete child "${childName}" and all their vaccination records? This cannot be undone.`)) {
-      return;
-    }
-    setMessage(null);
-    try {
-      await api.delete(`/immunizations/child/${childId}?deleteMember=true`);
-      setMessage({ type: 'ok', text: `Deleted child ${childName} and all vaccination records.` });
-      await loadData();
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setMessage({ type: 'err', text: msg || 'Could not delete child record.' });
-    }
+    await deleteChildById(childId, childName);
   };
 
   const upcomingList = records.filter((r) => r.status === 'upcoming');
@@ -194,8 +212,8 @@ export function Immunizations() {
                 <input required value={childForm.childName} onChange={(e) => setChildForm({ ...childForm, childName: e.target.value })} placeholder="Child's full name" className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Date of Birth *</label>
-                <input type="date" required value={childForm.dateOfBirth} onChange={(e) => setChildForm({ ...childForm, dateOfBirth: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-4 py-3 text-base" />
+                <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Date of Birth (DD/MM/YYYY) *</label>
+                <IndianDateInput required value={childForm.dateOfBirth} onChange={(val) => setChildForm({ ...childForm, dateOfBirth: val })} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-[#2C2C2A] mb-1.5">Gender *</label>
@@ -258,11 +276,52 @@ export function Immunizations() {
           >
             Polio Dose History ({polioList.length})
           </button>
+          <button
+            onClick={() => setTab('children')}
+            className={`px-5 py-2.5 rounded-full text-sm font-semibold border transition-colors ${tab === 'children' ? 'bg-[#D85A30] text-white border-[#D85A30]' : 'bg-white text-[#2C2C2A] border-[#D3D1C7]'}`}
+          >
+            Registered Children ({children.length})
+          </button>
         </div>
 
-        {/* Simple Vaccination Cards */}
+        {/* Simple Vaccination / Children Cards */}
         {loading ? (
           <p className="text-base text-[#5F5E5A]">Loading...</p>
+        ) : tab === 'children' ? (
+          children.length === 0 ? (
+            <Card hoverable={false} className="p-8 text-center text-base text-[#5F5E5A]">
+              No children registered yet.
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {children.map((ch) => (
+                <Card key={ch._id} hoverable={false} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono text-[#D85A30]">{ch.memberId}</span>
+                      <Link to={`/members/${ch._id}`} className="text-lg font-bold text-[#2C2C2A] hover:text-[#D85A30]">
+                        {ch.fullName}
+                      </Link>
+                      <Badge variant="green">{ch.gender}</Badge>
+                    </div>
+                    <p className="text-sm text-[#5F5E5A]">
+                      DOB: <strong className="text-[#2C2C2A]">{formatShortDate(ch.dateOfBirth)}</strong>
+                      {ch.parentNames ? ` · Parent: ${ch.parentNames}` : ch.householdId?.headOfFamily ? ` · Family: ${ch.householdId.headOfFamily}` : ''}
+                      {ch.householdId?.village ? ` · ${ch.householdId.village}` : ''}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void deleteChildById(ch._id, ch.fullName)}
+                    className="gap-1.5 text-[#993C1D] border-[#F5C4B3] hover:bg-[#FAECE7] whitespace-nowrap"
+                  >
+                    <Trash2 size={15} /> Delete Child
+                  </Button>
+                </Card>
+              ))}
+            </div>
+          )
         ) : visibleList.length === 0 ? (
           <Card hoverable={false} className="p-8 text-center text-base text-[#5F5E5A]">
             No vaccinations in this list.

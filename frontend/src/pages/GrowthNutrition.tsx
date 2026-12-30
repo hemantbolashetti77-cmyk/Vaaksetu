@@ -5,6 +5,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { IndianDateInput } from '@/components/ui/IndianDateInput';
 import { useOffline } from '@/context/OfflineContext';
 import api from '@/services/api';
 import { formatShortDate } from '@/utils/exportReports';
@@ -131,8 +132,8 @@ export function GrowthNutrition() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#5F5E5A] mb-1">Date *</label>
-                <input type="date" required value={form.recordedDate} onChange={(e) => setForm({ ...form, recordedDate: e.target.value })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
+                <label className="block text-xs text-[#5F5E5A] mb-1">Date (DD/MM/YYYY) *</label>
+                <IndianDateInput required value={form.recordedDate} onChange={(val) => setForm({ ...form, recordedDate: val })} className="w-full rounded-xl border border-[#D3D1C7] bg-[#F1EFE8] px-3 py-2" />
               </div>
               <div>
                 <label className="block text-xs text-[#5F5E5A] mb-1">Weight (kg)</label>
